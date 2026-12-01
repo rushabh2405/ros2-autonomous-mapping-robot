@@ -1,0 +1,212 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="my_robot">
+
+  <!-- ================================= -->
+  <!-- BASE LINK                         -->
+  <!-- Origin at drive-wheel axle center -->
+  <!-- ================================= -->
+
+  <link name="base_link"/>
+
+
+  <!-- ================================= -->
+  <!-- LOWER CHASSIS                     -->
+  <!-- 11 in x 8 in x 3 mm                -->
+  <!-- ================================= -->
+
+  <link name="lower_chassis">
+
+    <visual>
+      <geometry>
+        <box size="0.2794 0.2032 0.003"/>
+      </geometry>
+
+      <material name="black">
+        <color rgba="0.1 0.1 0.1 1"/>
+      </material>
+    </visual>
+
+  </link>
+
+  <joint name="lower_chassis_joint" type="fixed">
+
+    <parent link="base_link"/>
+    <child link="lower_chassis"/>
+
+    <origin
+      xyz="0.08255 0 0.03409"
+      rpy="0 0 0"/>
+
+  </joint>
+
+
+  <!-- ================================= -->
+  <!-- UPPER CHASSIS                     -->
+  <!-- 9 in x 7 in x 3 mm                 -->
+  <!-- ================================= -->
+
+  <link name="upper_chassis">
+
+    <visual>
+      <geometry>
+        <box size="0.2286 0.1778 0.003"/>
+      </geometry>
+
+      <material name="black"/>
+    </visual>
+
+  </link>
+
+  <joint name="upper_chassis_joint" type="fixed">
+
+    <parent link="base_link"/>
+    <child link="upper_chassis"/>
+
+    <origin
+      xyz="0.08255 0 0.0691"
+      rpy="0 0 0"/>
+
+  </joint>
+
+
+  <!-- ================================= -->
+  <!-- LEFT DRIVE WHEEL                  -->
+  <!-- Radius: 34.09 mm                  -->
+  <!-- Width: 33.4 mm                    -->
+  <!-- ================================= -->
+
+  <link name="left_wheel">
+
+    <visual>
+
+      <origin rpy="1.5708 0 0"/>
+
+      <geometry>
+        <cylinder radius="0.03409" length="0.0334"/>
+      </geometry>
+
+      <material name="wheel_black">
+        <color rgba="0.05 0.05 0.05 1"/>
+      </material>
+
+    </visual>
+
+  </link>
+
+  <joint name="left_wheel_joint" type="continuous">
+
+    <parent link="base_link"/>
+    <child link="left_wheel"/>
+
+    <origin
+      xyz="0 0.1283 0"
+      rpy="0 0 0"/>
+
+    <axis xyz="0 1 0"/>
+
+  </joint>
+
+
+  <!-- ================================= -->
+  <!-- RIGHT DRIVE WHEEL                 -->
+  <!-- Radius: 34.09 mm                  -->
+  <!-- Width: 33.4 mm                    -->
+  <!-- ================================= -->
+
+  <link name="right_wheel">
+
+    <visual>
+
+      <origin rpy="1.5708 0 0"/>
+
+      <geometry>
+        <cylinder radius="0.03409" length="0.0334"/>
+      </geometry>
+
+      <material name="wheel_black"/>
+
+    </visual>
+
+  </link>
+
+  <joint name="right_wheel_joint" type="continuous">
+
+    <parent link="base_link"/>
+    <child link="right_wheel"/>
+
+    <origin
+      xyz="0 -0.1283 0"
+      rpy="0 0 0"/>
+
+    <axis xyz="0 1 0"/>
+
+  </joint>
+
+
+  <!-- ================================= -->
+  <!-- FRONT CASTER                      -->
+  <!-- Position retained from original   -->
+  <!-- ================================= -->
+
+  <link name="caster">
+
+    <visual>
+
+      <geometry>
+        <sphere radius="0.0127"/>
+      </geometry>
+
+      <material name="caster_gray">
+        <color rgba="0.4 0.4 0.4 1"/>
+      </material>
+
+    </visual>
+
+  </link>
+
+  <joint name="caster_joint" type="fixed">
+
+    <parent link="base_link"/>
+    <child link="caster"/>
+
+    <origin
+      xyz="0.18415 0 -0.0198"
+      rpy="0 0 0"/>
+
+  </joint>
+
+
+  <!-- ================================= -->
+  <!-- RPLIDAR A1                        -->
+  <!-- Position retained from original   -->
+  <!-- Rotated 180 degrees               -->
+  <!-- ================================= -->
+
+  <link name="laser">
+
+    <visual>
+
+      <geometry>
+        <cylinder radius="0.035" length="0.04"/>
+      </geometry>
+
+      <material name="lidar_black">
+        <color rgba="0.08 0.08 0.08 1"/>
+      </material>
+
+    </visual>
+
+  </link>
+
+  <joint name="laser_joint" type="fixed">
+
+    <parent link="base_link"/>
+    <child link="laser"/>
+
+    <origin
+      xyz="0.14605 0 0.1247"
+      rpy="0 0 3.14159"/>
+
+  </joint>
+
+</robot>
