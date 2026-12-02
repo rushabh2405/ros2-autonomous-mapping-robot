@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage:  ./start_robot.sh         -> explorer in PREVIEW (no driving)
 #         ./start_robot.sh drive   -> explorer drives autonomously (mapping)
-#         ./start_robot.sh navigate -> saved map + web page (lock & track) at http://<pi-ip>:8080
+#         ./start_robot.sh navigate -> saved map + SLAM Toolbox localization + web page at http://<pi-ip>:8080
 # Press Ctrl+C ONCE: saves the map (image + SLAM session) to ~/maps, then stops everything.
 # Robot programs run under setsid so Ctrl+C reaches only the explorer; SLAM stays alive to be saved.
 source /opt/ros/jazzy/setup.bash
@@ -47,12 +47,12 @@ if [ "$MODE" = navigate ]; then
   [ -f "$HOME/maps/$MAP.yaml" ] || MAP=$(basename "$(ls -t $HOME/maps/*.yaml 2>/dev/null | head -1)" .yaml)
   [ -f "$HOME/maps/$MAP.yaml" ] || { echo "No saved map in ~/maps - run './start_robot.sh drive' first"; exit 1; }
   echo "$MAP" > $HOME/maps/current.txt
-  # Only the map loader: the web page (robot_web) does the localization (lock + track), not AMCL.
-  echo "[4/6] map loader: '$MAP'"
-  setsid ros2 run nav2_map_server map_server --ros-args -p yaml_filename:=$HOME/maps/$MAP.yaml \
-    > $LOG/localization.log 2>&1 &
-  setsid ros2 run nav2_lifecycle_manager lifecycle_manager --ros-args -r __node:=lifecycle_manager_localization \
-    -p autostart:=true -p "node_names:=['map_server']" >> $LOG/localization.log 2>&1 & sleep 6
+  [ -f "$HOME/maps/$MAP.posegraph" ] || { echo "Map '$MAP' has no $MAP.posegraph (saved SLAM session), so it can't be used for localization. Map again with './start_robot.sh drive' and stop it with Ctrl+C once, which saves it."; exit 1; }
+  # SLAM Toolbox in localization mode: loads the saved pose-graph and keeps matching live scans onto it (publishes /map and map->odom)
+  echo "[4/6] localization (SLAM Toolbox): '$MAP'"
+  sed "s|__MAP__|$HOME/maps/$MAP|" $CFG/slam_localization.yaml > $LOG/slam_localization.yaml
+  setsid ros2 launch slam_toolbox localization_launch.py slam_params_file:=$LOG/slam_localization.yaml use_sim_time:=false \
+    > $LOG/localization.log 2>&1 & sleep 6
 else
   echo "[4/6] slam (mapping)"
   setsid ros2 launch slam_toolbox online_async_launch.py slam_params_file:=$CFG/slam.yaml > $LOG/slam.log 2>&1 & sleep 5

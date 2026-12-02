@@ -82,16 +82,16 @@ controller_server:
 
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.35            # ~100 RPM cruising speed
+      desired_linear_vel: 0.45            # ~126 RPM cruise; 200 RPM max leaves room to steer
       lookahead_dist: 0.55
       min_lookahead_dist: 0.35
       max_lookahead_dist: 0.90
       lookahead_time: 1.5
       use_velocity_scaled_lookahead_dist: true
-      rotate_to_heading_angular_vel: 1.0  # ~33.5 RPM (above 30 RPM floor); faster smears SLAM
+      rotate_to_heading_angular_vel: 1.4  # ~47 RPM per wheel; SLAM corrects every ~9 deg of turn
       use_rotate_to_heading: true
       rotate_to_heading_min_angle: 0.80   # arc through small turns instead of spinning in place
-      max_angular_accel: 2.5
+      max_angular_accel: 3.0
       min_approach_linear_velocity: 0.115 # ~32 RPM floor (prevents stalling)
       approach_velocity_scaling_dist: 0.30
       use_regulated_linear_velocity_scaling: true
@@ -369,3 +369,4 @@ loopback_simulator:
     scan_angle_max: 3.1415
     scan_angle_increment: 0.02617
     scan_use_inf: true
+
