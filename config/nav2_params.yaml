@@ -30,8 +30,8 @@ amcl:
     sigma_hit: 0.2
     tf_broadcast: true
     transform_tolerance: 1.0
-    update_min_a: 0.2
-    update_min_d: 0.25
+    update_min_a: 0.1    # update every ~6 deg / 10 cm: tighter tracking
+    update_min_d: 0.1
     z_hit: 0.5
     z_max: 0.05
     z_rand: 0.5
@@ -71,38 +71,38 @@ controller_server:
 
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.12
-      movement_time_allowance: 8.0
+      required_movement_radius: 0.10
+      movement_time_allowance: 10.0       # room for an in-place turn + ramp-up
 
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.20
-      yaw_goal_tolerance: 0.35
+      xy_goal_tolerance: 0.25
+      yaw_goal_tolerance: 3.14            # 360 deg LiDAR: never spin just to match goal yaw
 
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      desired_linear_vel: 0.214           # ~60 RPM cruising speed
-      lookahead_dist: 0.40
-      min_lookahead_dist: 0.30
-      max_lookahead_dist: 0.60
+      desired_linear_vel: 0.35            # ~100 RPM cruising speed
+      lookahead_dist: 0.55
+      min_lookahead_dist: 0.35
+      max_lookahead_dist: 0.90
       lookahead_time: 1.5
-      use_velocity_scaled_lookahead_dist: false
-      rotate_to_heading_angular_vel: 1.0  # ~33.5 RPM (above 30 RPM floor)
+      use_velocity_scaled_lookahead_dist: true
+      rotate_to_heading_angular_vel: 1.0  # ~33.5 RPM (above 30 RPM floor); faster smears SLAM
       use_rotate_to_heading: true
-      rotate_to_heading_min_angle: 0.65
+      rotate_to_heading_min_angle: 0.80   # arc through small turns instead of spinning in place
       max_angular_accel: 2.5
       min_approach_linear_velocity: 0.115 # ~32 RPM floor (prevents stalling)
-      approach_velocity_scaling_dist: 0.40
+      approach_velocity_scaling_dist: 0.30
       use_regulated_linear_velocity_scaling: true
       regulated_linear_scaling_min_radius: 0.45
       regulated_linear_scaling_min_speed: 0.115
       use_cost_regulated_linear_velocity_scaling: true
-      cost_scaling_dist: 0.35
+      cost_scaling_dist: 0.30
       cost_scaling_gain: 0.8
       use_collision_detection: true
       max_allowed_time_to_collision_up_to_carrot: 1.0
-      transform_tolerance: 0.2
+      transform_tolerance: 0.5           # Pi 4 load can delay map->odom TF
       allow_reversing: false
 
 local_costmap:
@@ -117,12 +117,12 @@ local_costmap:
       height: 3
       resolution: 0.05
       footprint: "[[-0.08, -0.1365], [-0.08, 0.1365], [0.24, 0.1365], [0.24, -0.1365]]"
-      footprint_padding: 0.02
+      footprint_padding: 0.01         # 27.3cm body -> 29.3cm: ~5cm spare per side in a 40cm gap
       plugins: ["voxel_layer", "inflation_layer"]
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.5
-        inflation_radius: 0.32
+        cost_scaling_factor: 3.0          # soft gradient keeps paths centred in doorways
+        inflation_radius: 0.45
       voxel_layer:
         plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: True
@@ -156,7 +156,7 @@ global_costmap:
       global_frame: map
       robot_base_frame: base_link
       footprint: "[[-0.08, -0.1365], [-0.08, 0.1365], [0.24, 0.1365], [0.24, -0.1365]]"
-      footprint_padding: 0.02
+      footprint_padding: 0.01         # 27.3cm body -> 29.3cm: ~5cm spare per side in a 40cm gap
       resolution: 0.05
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
@@ -179,9 +179,13 @@ global_costmap:
         map_subscribe_transient_local: True
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 4.5
-        inflation_radius: 0.34
+        cost_scaling_factor: 3.0
+        inflation_radius: 0.45
       always_send_full_costmap: True
+
+map_server:
+  ros__parameters:
+    yaml_filename: ""   # set by start_robot.sh navigate (map:=...)
 
 map_saver:
   ros__parameters:
@@ -197,7 +201,7 @@ planner_server:
     costmap_update_timeout: 3.0
     GridBased:
       plugin: "nav2_navfn_planner::NavfnPlanner"
-      tolerance: 0.25
+      tolerance: 0.30
       use_astar: true
       allow_unknown: true
 
@@ -231,7 +235,7 @@ behavior_server:
     local_frame: odom
     global_frame: map
     robot_base_frame: base_link
-    transform_tolerance: 0.2
+    transform_tolerance: 0.5
     simulate_ahead_time: 1.5
     max_rotational_vel: 1.1
     min_rotational_vel: 0.95 # Enforces >30 RPM during spin recovery
@@ -289,7 +293,7 @@ collision_monitor:
     cmd_vel_in_topic: "cmd_vel_nav"
     cmd_vel_out_topic: "cmd_vel"
     state_topic: "collision_monitor_state"
-    transform_tolerance: 0.2
+    transform_tolerance: 0.5
     source_timeout: 1.0
     base_shift_correction: True
     stop_pub_timeout: 2.0
@@ -298,7 +302,7 @@ collision_monitor:
       type: "polygon"
       action_type: "approach"
       footprint_topic: "/local_costmap/published_footprint"
-      time_before_collision: 0.8
+      time_before_collision: 1.0          # ~0.35 m of warning at cruise speed
       simulation_time_step: 0.1
       min_points: 4
       visualize: False

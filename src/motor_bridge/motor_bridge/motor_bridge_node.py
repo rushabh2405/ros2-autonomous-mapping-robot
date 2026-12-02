@@ -22,6 +22,10 @@ class MotorBridge(Node):
         self.wheel_radius = 0.03409
         self.wheel_base = 0.2391
         self.max_rpm = 200.0
+        # Motors stall below 30 RPM: lift tiny-but-real commands to 30, treat noise as stop.
+        self.min_rpm = 30.0
+        self.stop_deadband_rpm = 6.0   # ~0.02 m/s; collision_monitor's approach fade ends here
+        self.ramp_rpm_per_tick = 30.0  # 0->100 RPM in 0.4 s; limits wheel slip that smears SLAM
 
         # STM32 RPM feedback interval
         self.rpm_sample_dt = 0.1
@@ -49,6 +53,8 @@ class MotorBridge(Node):
         # --------------------------------
         self.left_target_rpm = 0.0
         self.right_target_rpm = 0.0
+        self.left_sent_rpm = 0.0
+        self.right_sent_rpm = 0.0
 
         # Command safety timeout
         self.cmd_timeout = 0.5
@@ -135,11 +141,30 @@ class MotorBridge(Node):
             scale = self.max_rpm / peak
             left_rpm *= scale
             right_rpm *= scale
+        elif peak < self.stop_deadband_rpm:
+            left_rpm = right_rpm = 0.0
+        elif peak < self.min_rpm:
+            # Scale both wheels up together so the turn ratio (path curvature) is kept.
+            scale = self.min_rpm / peak
+            left_rpm *= scale
+            right_rpm *= scale
 
         self.left_target_rpm = left_rpm
         self.right_target_rpm = right_rpm
 
         self.last_cmd_time = time.monotonic()
+
+    # ------------------------------------
+    # Accelerate gradually; slowing down and stopping are never delayed
+    # ------------------------------------
+    def ramp(self, current, target):
+        if current * target < 0:
+            current = 0.0
+        if abs(target) <= abs(current):
+            return target
+        return current + math.copysign(
+            min(self.ramp_rpm_per_tick, abs(target) - abs(current)), target
+        )
 
     # ------------------------------------
     # Send RPM commands to STM32
@@ -158,8 +183,9 @@ class MotorBridge(Node):
             left = 0.0
             right = 0.0
         else:
-            left = self.left_target_rpm
-            right = self.right_target_rpm
+            left = self.ramp(self.left_sent_rpm, self.left_target_rpm)
+            right = self.ramp(self.right_sent_rpm, self.right_target_rpm)
+        self.left_sent_rpm, self.right_sent_rpm = left, right
 
         command = f'{left:.1f},{right:.1f}\n'
 

@@ -26,7 +26,7 @@ slam_toolbox:
 
     debug_logging: false
     throttle_scans: 1
-    transform_publish_period: 0.02 #if 0 never publishes odometry
+    transform_publish_period: 0.02 # 50 Hz: Nav2 needs fresh map->odom (0.05 caused TF extrapolation aborts)
     map_update_interval: 2.0
     resolution: 0.05
     restamp_tf: false
@@ -41,14 +41,14 @@ slam_toolbox:
     # General Parameters
     use_scan_matching: true
     use_scan_barycenter: true
-    minimum_travel_distance: 0.15
-    minimum_travel_heading: 0.15
+    minimum_travel_distance: 0.20 # ~0.6 s between scans at 0.35 m/s
+    minimum_travel_heading: 0.25 # fewer rotation-smeared A1 scans enter the graph
     check_min_dist_and_heading_precisely: false
     scan_buffer_size: 10
     scan_buffer_maximum_scan_distance: 10.0
     link_match_minimum_response_fine: 0.1
     link_scan_maximum_distance: 1.5
-    loop_search_maximum_distance: 3.0
+    loop_search_maximum_distance: 4.0 # catch loop closures when re-entering rooms
     do_loop_closing: true
     loop_match_minimum_chain_size: 10
     loop_match_maximum_variance_coarse: 3.0

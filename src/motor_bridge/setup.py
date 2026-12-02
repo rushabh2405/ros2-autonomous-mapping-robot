@@ -30,6 +30,7 @@ setup(
         'console_scripts': [
             'motor_bridge = motor_bridge.motor_bridge_node:main',
             'explorer = motor_bridge.explorer_node:main',
+            'robot_web = motor_bridge.robot_web:main',
         ],
     },
 )
