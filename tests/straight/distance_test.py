@@ -1,134 +1,221 @@
 
-import serial
+import rclpy
 import time
 import math
 
-PORT = "/dev/ttyACM0"
-BAUD = 115200
+from rclpy.node import Node
+from rclpy.signals import SignalHandlerOptions
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
 
 TARGET_RPM = 200.0
 RUN_TIME = 4.0
-WHEEL_RADIUS = 0.0325
+WHEEL_RADIUS = 0.03409
+WHEEL_BASE = 0.2391
 
 COMMAND_INTERVAL = 0.1
-POST_STOP_TIME = 1.5
-FEEDBACK_TIMEOUT = 0.6
+FEEDBACK_TIMEOUT = 0.5
 
-# Approximate STM32 RPM reporting interval
-RPM_SAMPLE_DT = 0.1
-
-left_distance = 0.0
-right_distance = 0.0
-
-left_running = 0.0
-right_running = 0.0
-
-samples = 0
+LINEAR_SPEED = (
+    TARGET_RPM * 2 * math.pi * WHEEL_RADIUS / 60
+)
 
 
-def send(ser, left, right):
-    ser.write(f"{left:.1f},{right:.1f}\n".encode())
-    ser.flush()
+class DistanceTest(Node):
 
+    def __init__(self):
+        super().__init__('bridge_distance_test')
 
-with serial.Serial(PORT, BAUD, timeout=0.02) as ser:
-    time.sleep(1)
+        self.pub = self.create_publisher(
+            Twist, '/cmd_vel', 10
+        )
 
-    send(ser, 0, 0)
-    time.sleep(0.3)
-    ser.reset_input_buffer()
+        self.sub = self.create_subscription(
+            Odometry, '/odom', self.odom_callback, 10
+        )
 
-    print("\nTIME-BASED DISTANCE TEST")
-    print("Target RPM: 200")
-    print("Running time: 4 seconds")
-    print("Starting in 3 seconds...")
-    time.sleep(3)
+        self.x = 0.0
+        self.y = 0.0
+        self.yaw = 0.0
 
-    start = time.monotonic()
-    last_command = start
-    last_feedback = start
-    stop_sent = False
-    stop_time = None
+        self.last_feedback = None
+        self.start_pose = None
+        self.running = False
 
-    try:
-        send(ser, TARGET_RPM, TARGET_RPM)
+    def odom_callback(self, msg):
 
-        while True:
-            now = time.monotonic()
-            elapsed = now - start
+        self.last_feedback = time.monotonic()
 
-            if not stop_sent and elapsed >= RUN_TIME:
-                send(ser, 0, 0)
-                stop_sent = True
-                stop_time = time.monotonic()
-                print("\nSTOP COMMAND SENT")
+        self.x = msg.pose.pose.position.x
+        self.y = msg.pose.pose.position.y
 
-            if not stop_sent and now - last_command >= COMMAND_INTERVAL:
-                send(ser, TARGET_RPM, TARGET_RPM)
-                last_command = now
+        q = msg.pose.pose.orientation
 
-            if stop_sent and now - stop_time >= POST_STOP_TIME:
-                break
+        self.yaw = math.atan2(
+            2 * (q.w * q.z + q.x * q.y),
+            1 - 2 * (q.y**2 + q.z**2)
+        )
 
-            line = ser.readline().decode(
-                errors="ignore"
-            ).strip()
+        v = msg.twist.twist.linear.x
+        w = msg.twist.twist.angular.z
 
-            if not line.startswith("RPM,"):
-                if time.monotonic() - last_feedback > FEEDBACK_TIMEOUT:
-                    print("RPM feedback lost. Stopping.")
-                    break
-                continue
+        left_rpm = (
+            (v - w * WHEEL_BASE / 2)
+            * 60 / (2 * math.pi * WHEEL_RADIUS)
+        )
 
-            try:
-                _, l, r = line.split(",")
-                l = float(l)
-                r = float(r)
-            except ValueError:
-                continue
+        right_rpm = (
+            (v + w * WHEEL_BASE / 2)
+            * 60 / (2 * math.pi * WHEEL_RADIUS)
+        )
 
-            last_feedback = time.monotonic()
+        if self.running:
 
-            # Convert wheel RPM into distance per sample
-            dl = (l / 60.0) * 2 * math.pi * WHEEL_RADIUS * RPM_SAMPLE_DT
-            dr = (r / 60.0) * 2 * math.pi * WHEEL_RADIUS * RPM_SAMPLE_DT
+            x0, y0, _ = self.start_pose
 
-            left_distance += dl
-            right_distance += dr
-
-            if not stop_sent:
-                left_running += dl
-                right_running += dr
-
-            samples += 1
-
-            avg = (left_distance + right_distance) / 2
-
-            print(
-                f"L: {l:6.1f} RPM | "
-                f"R: {r:6.1f} RPM | "
-                f"Distance: {avg * 100:.1f} cm"
+            distance = math.hypot(
+                self.x - x0,
+                self.y - y0
             )
 
-    finally:
-        for _ in range(5):
-            try:
-                send(ser, 0, 0)
-                time.sleep(0.05)
-            except serial.SerialException:
+            print(
+                f"L: {left_rpm:6.1f} RPM | "
+                f"R: {right_rpm:6.1f} RPM | "
+                f"Distance: {distance * 100:.1f} cm"
+            )
+
+    def send(self, speed):
+
+        msg = Twist()
+        msg.linear.x = speed
+        msg.angular.z = 0.0
+
+        self.pub.publish(msg)
+
+    def run_for(self, duration, speed):
+
+        end = time.monotonic() + duration
+        next_command = time.monotonic()
+
+        while rclpy.ok():
+
+            now = time.monotonic()
+
+            if now >= end:
                 break
 
-print("\n========== RESULTS ==========")
-print(f"Samples received: {samples}")
-print(
-    f"Distance during commanded run: "
-    f"{(left_running + right_running) * 50:.2f} cm"
-)
-print(
-    f"Total estimated distance including stopping: "
-    f"{(left_distance + right_distance) * 50:.2f} cm"
-)
-print(f"Left wheel total: {left_distance * 100:.2f} cm")
-print(f"Right wheel total: {right_distance * 100:.2f} cm")
-print("=============================")
-print("Measure the actual physical distance.")
+            if (
+                self.last_feedback is None
+                or now - self.last_feedback > FEEDBACK_TIMEOUT
+            ):
+                self.send(0.0)
+                raise RuntimeError("Odometry feedback lost")
+
+            if self.count_publishers('/cmd_vel') != 1:
+                self.send(0.0)
+                raise RuntimeError("Conflicting cmd_vel publisher")
+
+            if now >= next_command:
+
+                self.send(speed)
+                next_command = now + COMMAND_INTERVAL
+
+            rclpy.spin_once(self, timeout_sec=0.01)
+
+        self.send(0.0)
+
+
+def main():
+
+    rclpy.init(signal_handler_options=SignalHandlerOptions.NO)
+    node = DistanceTest()
+
+    try:
+
+        print("\nMOTOR BRIDGE DISTANCE TEST")
+        print(f"Target RPM: {TARGET_RPM}")
+        print(f"Linear speed: {LINEAR_SPEED:.3f} m/s")
+        print(f"Running time: {RUN_TIME} seconds")
+        print("Command interval: 100 ms")
+        print("Waiting for motor bridge...")
+
+        deadline = time.monotonic() + 5
+
+        while time.monotonic() < deadline:
+            rclpy.spin_once(node, timeout_sec=0.1)
+
+        if node.last_feedback is None:
+            raise RuntimeError("No odometry received")
+
+        if node.pub.get_subscription_count() != 1:
+            raise RuntimeError("Expected one motor bridge subscriber")
+
+        if node.count_publishers('/odom') != 1:
+            raise RuntimeError("Expected one odometry publisher")
+
+        print("Starting in 3 seconds...")
+
+        node.run_for(3.0, 0.0)
+
+        node.start_pose = (
+            node.x, node.y, node.yaw
+        )
+
+        node.running = True
+
+        node.run_for(RUN_TIME, LINEAR_SPEED)
+
+        print("\nSTOP COMMAND SENT")
+
+        node.run_for(1.5, 0.0)
+
+        node.running = False
+
+        x0, y0, yaw0 = node.start_pose
+
+        dx = node.x - x0
+        dy = node.y - y0
+
+        forward = (
+            dx * math.cos(yaw0)
+            + dy * math.sin(yaw0)
+        )
+
+        lateral = (
+            -dx * math.sin(yaw0)
+            + dy * math.cos(yaw0)
+        )
+
+        delta_yaw = math.atan2(
+            math.sin(node.yaw - yaw0),
+            math.cos(node.yaw - yaw0)
+        )
+
+        print("\n========== RESULTS ==========")
+        print(f"Forward distance: {forward * 100:.2f} cm")
+        print(f"Lateral movement: {lateral * 100:.2f} cm")
+        print(f"Heading change: {math.degrees(delta_yaw):.2f} deg")
+        print("=============================")
+
+    except KeyboardInterrupt:
+        print("\nTest interrupted.")
+
+    except Exception as e:
+        print(f"\nERROR: {e}")
+
+    finally:
+
+        if rclpy.ok():
+
+            for _ in range(10):
+                node.send(0.0)
+                time.sleep(0.05)
+
+        node.destroy_node()
+
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
