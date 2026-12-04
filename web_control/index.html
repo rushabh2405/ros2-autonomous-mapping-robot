@@ -1,0 +1,236 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Robot Control | Live</title><style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#152235;--line:#2b3b51;--muted:#99abc1;--blue:#38bdf8;--green:#4ade80}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#e8eef6;font:15px system-ui,sans-serif}header{border-bottom:1px solid var(--line);padding:22px clamp(16px,4vw,48px);display:flex;justify-content:space-between;align-items:center;gap:12px}header b{font-size:22px;letter-spacing:-.6px}small,.muted{color:var(--muted)}header small{display:block;margin-top:4px;letter-spacing:1px;font-size:11px}.tag{background:#22364d;color:#a5d9f4;border-radius:20px;padding:7px 12px;font-size:11px;white-space:nowrap}nav{display:flex;gap:6px;padding:10px max(12px,calc((100vw - 1060px)/2));background:#101b2b;overflow:auto}button,input,select{font:inherit}button{cursor:pointer;color:inherit;border:1px solid var(--line);background:#203149;border-radius:8px;padding:12px 16px;font-weight:600}nav button{flex:1;white-space:nowrap;border:0;background:transparent;color:var(--muted)}nav button.active{color:#9addff;background:#263a50}main{max-width:1060px;margin:auto;padding:24px 18px 40px}.page{display:none}.page.active{display:block}h1{font-size:clamp(24px,4vw,34px);margin:0 0 5px;letter-spacing:-1px}h2{font-size:17px;margin:0 0 12px}p{line-height:1.5;color:var(--muted);margin:0 0 20px}.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:18px 0}.tile,.panel{border:1px solid var(--line);background:var(--panel);border-radius:12px;padding:18px}.tile strong{display:block;font-size:clamp(20px,4vw,32px);margin:8px 0 0}.label{font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--muted)}.split{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin:16px 0}.panel{margin-bottom:12px}.split .panel{margin:0}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.row+.row{margin-top:14px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.primary{background:#087bb5;border-color:#138cca;color:#fff}.stop{background:#902128;border-color:#b53d45;color:#fff;width:100%;margin-top:12px}.wide{width:100%}.launch{display:grid;grid-template-columns:1fr 1fr;gap:10px}.launch button{text-align:left;padding:18px;min-height:92px}.launch b{display:block;margin-bottom:5px}.launch small{font-weight:400}.warn{padding:12px;background:#332919;color:#fbd58d;border-radius:8px;font-size:13px;margin-bottom:14px}input[type=range]{width:100%;accent-color:var(--blue);margin:14px 0}select,input[type=text]{width:100%;padding:12px;border-radius:8px;border:1px solid var(--line);background:#0c1726;color:#fff;margin:8px 0 12px}.joy{width:220px;height:220px;border:2px solid #435772;border-radius:50%;position:relative;margin:22px auto;background:radial-gradient(circle,#26394f 0 32%,#1b2b42 33% 64%,#101b2b 65%);touch-action:none;user-select:none}.knob{position:absolute;top:72px;left:72px;width:72px;height:72px;border-radius:50%;background:#6586a8;border:2px solid #a1bdd7;box-shadow:0 5px 14px #0006;pointer-events:none}.arrow{position:absolute;color:#8da5be;font-size:22px;pointer-events:none}.keys{text-align:center;margin:30px auto}.keys button{width:58px;height:54px;margin:3px;touch-action:none}.keys button.on{background:#087bb5}.map{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px;touch-action:none}.legend{font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:16px;margin:10px 0}.status{background:#0d1928;border-radius:8px;padding:12px;color:#a5d9f4;min-height:44px;font-size:13px;margin-top:12px}.maplist .row{padding:12px 0;border-bottom:1px solid var(--line)}footer{padding:18px;text-align:center;border-top:1px solid var(--line);color:var(--muted);font-size:12px}@media(max-width:650px){.split{grid-template-columns:1fr}.grid{gap:7px}.tile{padding:11px}main{padding:16px 12px}header{padding:15px 12px}header b{font-size:18px}nav button{padding:10px 12px}.panel{padding:14px}}
+button:disabled{opacity:.45;cursor:not-allowed}canvas.map{image-rendering:pixelated} @media(max-width:380px){.joy{width:200px;height:200px}.knob{left:62px;top:62px}.launch{grid-template-columns:1fr}}  .maptools{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.maptools button{padding:7px 10px}canvas.map{width:100%;touch-action:none;display:block;aspect-ratio:4/3} .modebar{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.mapstats{display:flex;gap:12px;flex-wrap:wrap;font-size:13px;margin-top:12px}.mapstats span{flex:1;min-width:75px}.mapstats b{display:block;font-size:17px;margin-top:3px} 
+/* BEGIN COMPACT OVERVIEW */
+#home .overview-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#home .overview-status .row{padding:5px 0;gap:16px}
+#home .overview-indicator{text-align:right;max-width:52%;display:inline-flex;align-items:center;gap:7px}
+#home .overview-indicator:before{content:"";flex:0 0 7px;width:7px;height:7px;border-radius:50%;background:currentColor}
+#home [data-tone=ok]{color:var(--green)} #home [data-tone=off]{color:var(--muted)}
+#home [data-tone=warn]{color:#facc78} #home [data-tone=fault]{color:#fca5a5}
+#home .overview-mode{border-top:1px solid var(--line);margin-top:16px;padding-top:16px!important}
+#home .overview-terminal{display:block;text-align:center;margin-top:18px;padding:12px;border-radius:8px;background:#087bb5;border:1px solid #138cca;color:white;font-weight:600;text-decoration:none}
+/* END COMPACT OVERVIEW */
+
+/* BEGIN DEDICATED LOGIN */
+body:not(.authenticated) nav,body:not(.authenticated) main,body:not(.authenticated) #connection{display:none}
+body.authenticated #login-screen{display:none}
+#login-screen{min-height:calc(100dvh - 100px);display:grid;place-items:center;padding:24px 16px}
+#login-form{width:min(100%,420px);padding:30px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
+#login-form h1{font-size:27px;margin:0 0 8px}
+#login-form label{display:block;margin:20px 0 8px;font-weight:600}
+#login-form input{width:100%;padding:12px;background:#0c1726;color:white;border:1px solid #435772;border-radius:8px}
+#login-form button{width:100%;margin-top:16px}
+#login-error{min-height:20px;margin:12px 0 0;color:#fca5a5;font-size:13px}
+#sessionbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:18px;padding-bottom:12px;border-bottom:1px solid var(--line)}
+#sessionbar button{padding:8px 12px;font-size:13px}
+#sessionbar #idle{background:#203149} #sessionbar #logout{margin-left:auto}
+#sessionbar #phase{flex:1;min-width:140px;overflow-wrap:anywhere;font-size:12px}
+#sessionbar #globalmsg{flex-basis:100%;margin:0;color:#a5d9f4;font-size:12px;overflow-wrap:anywhere}
+/* END DEDICATED LOGIN */
+/* BEGIN APPROVED SIMPLE LAYOUT */
+[hidden]{display:none!important}
+#home .overview-actions{margin-top:12px}
+#home .overview-actions .stop{margin:0}
+#home #globalmsg:empty{display:none}
+#home #globalmsg{font-size:13px;color:#a5d9f4;margin-top:10px;overflow-wrap:anywhere}
+#manual .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+#mapping .actions{display:flex;flex-wrap:wrap}#mapping .actions button{flex:1}
+.technical{margin:10px 0;color:var(--muted);font-size:13px;overflow-wrap:anywhere}.technical summary{cursor:pointer;padding:8px 0}.posehint{font-size:13px;margin:8px 0}
+.map-card{display:flex;align-items:center;gap:14px;padding:13px 0;border-bottom:1px solid var(--line)}.map-card:last-child{border:0}.map-thumb{width:90px;height:90px;object-fit:contain;background:#75808b;border-radius:6px;image-rendering:pixelated;font-size:11px}.map-card-info{flex:1;min-width:0;overflow-wrap:anywhere}.map-card-buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}.map-card-buttons button{padding:8px 12px;font-size:13px}.map-delete{color:#fca5a5;border-color:#902128}
+/* END APPROVED SIMPLE LAYOUT */#librarymsg:empty{display:none}
+.legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:5px}
+.legend i{width:11px;height:11px;border:1px solid #8190a3;border-radius:2px;display:inline-block}
+</style></head><body><header><div><b style="color:#9addff">◈</b> <b>Robot Control</b><small>ROS 2 JAZZY / RASPBERRY PI 4</small></div><span class="tag" id="connection">DISCONNECTED</span></header><section id="login-screen"><form id="login-form"><h1>Robot Control</h1><p>Sign in to access your robot dashboard.</p><label for="code">Robot password</label><input type="password" id="code" autocomplete="current-password" required><button id="connect" class="primary" type="submit">Log in</button><div id="login-error" role="alert"></div></form></section><nav><button data-page="home" class="active">Overview</button><button data-page="manual">Manual</button><button data-page="mapping">Mapping</button><button data-page="navigation">Navigation</button><button data-page="maps">Maps</button></nav><main>
+<section class="page active" id="home"><h1>Robot dashboard</h1><p>Monitor your autonomous robot.</p>
+<div class="grid overview-grid">
+<div class="tile"><span class="label">CPU temperature</span><strong id="temp">--</strong></div>
+<div class="tile"><span class="label">RAM usage</span><strong id="overview-ram">--</strong></div>
+<div class="tile"><span class="label">Free storage</span><strong id="disk">--</strong></div>
+<div class="tile"><span class="label">Uptime</span><strong id="overview-uptime">--</strong></div>
+</div><div class="panel overview-status"><h2>System status</h2>
+<div class="row"><span>Raspberry Pi</span><small class="overview-indicator" id="overview-pi" data-tone="off">Unknown</small></div>
+<div class="row"><span>STM32 / Motor Bridge</span><small class="overview-indicator" id="overview-motor" data-tone="off">Unknown</small></div>
+<div class="row"><span>LiDAR</span><small class="overview-indicator" id="overview-lidar" data-tone="off">Unknown</small></div>
+<div class="row"><span>Odometry &amp; TF</span><small class="overview-indicator" id="overview-tf" data-tone="off">Unknown</small></div>
+<div class="row"><span>SLAM / Exploration</span><small class="overview-indicator" id="overview-slam" data-tone="off">Unknown</small></div>
+<div class="row"><span>Map Server</span><small class="overview-indicator" id="overview-mapserver" data-tone="off">Unknown</small></div>
+<div class="row"><span>AMCL Localization</span><small class="overview-indicator" id="overview-amcl" data-tone="off">Unknown</small></div>
+<div class="row"><span>Nav2 &amp; Collision Monitor</span><small class="overview-indicator" id="overview-nav2" data-tone="off">Unknown</small></div>
+<div class="row overview-mode"><b>Operating mode</b><small id="opmode">--</small></div>
+<a id="overview-terminal-link" class="overview-terminal" target="_blank" rel="noopener noreferrer">Open Terminal &#8599;</a><div class="actions overview-actions"><button id="idle" class="stop">Stop mode / Idle</button><button id="logout" disabled>Log out</button></div><small id="phase" hidden>Idle</small><div id="globalmsg" role="status" aria-live="polite"></div>
+</div></section>
+<section class="page" id="manual"><h1>Manual driving</h1><div class="warn">No obstacle detection. Keep the robot in sight and power cutoff accessible.</div><div class="split"><div class="panel"><div class="actions"><button id="joybtn" class="primary">Touch joystick</button><button id="keybtn">WASD / Arrows</button></div><div id="joyview"><div class="joy" id="joy"><span class="arrow" style="top:8px;left:99px">↑</span><span class="arrow" style="bottom:8px;left:99px">↓</span><span class="arrow" style="left:10px;top:94px">←</span><span class="arrow" style="right:10px;top:94px">→</span><div id="knob" class="knob"></div></div><p style="text-align:center">Drag to steer. Release to stop.</p></div><div id="keyview" hidden><div class="keys"><button data-key="w">W ↑</button><br><button data-key="a">A ←</button><button data-key="s">S ↓</button><button data-key="d">D →</button></div><p style="text-align:center">Hold to drive. E to enable. Space to stop.</p></div></div><div class="panel"><button id="manualmode" class="primary wide">Start manual mode</button><button id="arm" class="primary wide" hidden>Enable manual driving (E)</button><div class="status" id="armmsg">Disarmed</div><div class="row"><span class="label">Speed limit</span><strong id="rpm">50 RPM</strong></div><input id="speed" type="range" min="30" max="200" step="5" value="50"><div class="row"><small>30 RPM</small><small id="cap">200 RPM</small></div><div class="grid"><div class="tile"><small>Left measured</small><strong id="left">0</strong><small>RPM</small></div><div class="tile"><small>Right measured</small><strong id="right">0</strong><small>RPM</small></div></div><button class="stop" id="manstop">■ STOP ROBOT</button></div></div></section>
+<section class="page" id="mapping"><h1>Autonomous mapping</h1><div class="split"><div class="panel"><div class="row"><span class="label">Live map</span><small id="mapstate">Ready</small></div><div class="maptools" data-view="exploremap"><button data-v="left">↶ 90°</button><button data-v="right">↷ 90°</button><button data-v="in">＋</button><button data-v="out">−</button><button data-v="pan">Pan</button><button data-v="reset">Reset</button></div><div id="exploremap" style="margin-top:12px"></div><div class="legend"><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#0284c7"></span>Robot</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#16a34a"></span>Path</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#f87171"></span>LiDAR</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#ffffff"></span>Free space</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#000000"></span>Obstacle</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#808080"></span>Unknown</span></div></div><div class="panel"><h2>Exploration controls</h2><div class="actions"><button class="primary" id="explore">Start exploration</button><button id="pause" hidden>Pause</button></div><label for="mapname" class="label">Save map</label><input id="mapname" type="text" placeholder="Enter map name"><button id="save" class="primary wide">Save map</button><div id="mapmsg" class="status">Ready for mapping.</div><button id="mapstop" class="stop">■ STOP EXPLORATION</button></div></div></section>
+<section class="page" id="navigation"><h1>Autonomous navigation</h1><div class="split"><div class="panel"><div class="row"><span class="label">Navigation map</span><small id="tool">Select destination</small></div><div class="maptools" data-view="navmap"><button data-v="left">↶ 90°</button><button data-v="right">↷ 90°</button><button data-v="in">＋</button><button data-v="out">−</button><button data-v="pan">Pan</button><button data-v="reset">Reset</button></div><div id="navmap" style="margin-top:12px"></div><div class="legend"><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#0284c7"></span>Robot</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#16a34a"></span>Path</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#f87171"></span>LiDAR</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#2563eb"></span>Initial pose</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#eab308"></span>Destination</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#ffffff"></span>Free space</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#000000"></span>Obstacle</span><span style="display:inline-flex;align-items:center;gap:5px"><span class="map-legend-dot" style="display:inline-block;width:10px;height:10px;border-radius:50%;border:1px solid #94a3b8;background:#808080"></span>Unknown</span></div></div><div class="panel"><label class="label" for="selectmap">Select saved map</label><select id="selectmap"></select><button class="primary wide" id="load">Load map</button><button id="retry" class="wide" hidden>Retry Nav2 startup</button><div class="actions"><button id="pose">Set initial pose</button><button class="primary" id="goal">Set destination</button></div><p class="posehint">Drag from the selected point toward the desired heading. Disable Pan to select.</p><details class="technical"><summary>Fine heading adjustment</summary><label class="label" for="heading">Heading (degrees, 0 = map +X)</label><input id="heading" type="range" min="-180" max="180" step="1" value="0"><small id="headingtext">0°</small><div class="row"><button id="headingminus">−1°</button><button id="headingplus">+1°</button></div></details><button id="sendpose" class="wide">Apply initial pose</button><label style="display:block;margin-top:12px;font-size:13px"><input id="confirm" type="checkbox"> I verified robot pose and clear operating area.</label><div class="mapstats"><span>Time<b id="navtime">--</b></span><span>Remaining<b id="navdistance">--</b></span><span>Speed<b id="navspeed">--</b></span></div><div class="status" id="navmsg">Choose and load a map first.</div><details class="technical" id="navdetails"><summary>Technical details</summary><small id="navtechnical"></small></details><button class="primary wide" id="startnav" style="margin-top:12px">Start navigation</button><button class="stop" id="cancel">■ CANCEL NAVIGATION</button></div></div></section>
+<section class="page" id="maps"><div class="row"><h1>Saved maps</h1><small id="mapcount">--</small></div><div class="panel maplist" id="maplist"></div><div class="status" id="librarymsg" role="status"></div></section>
+</main><footer>LIVE ROS 2 DASHBOARD · Physical motor cutoff remains essential</footer>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));
+let code='',state={},page='home',selected='',mapData=null,mapImage=null,mapVersion=-1,previewImage=null,point=null,tool='goal',lease=null,seq=0,keys=new Set(),drag=null,axis=[0,0],sending=false,armGeneration=0,polling=false;
+async function api(route,data={}){const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),route==='drive'?280:route==='status'?2000:180000);try{const r=await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','X-Robot-Code':code},body:JSON.stringify(data),cache:'no-store',signal:controller.signal});const j=await r.json();if(!r.ok){const err=Error(j.error||'Request failed');err.httpStatus=r.status;throw err;}return j}finally{clearTimeout(timer)}}
+function msg(s,t){$(s).textContent=t}function report(e){msg(({manual:'#armmsg',mapping:'#mapmsg',navigation:'#navmsg',maps:'#librarymsg'})[page]||'#globalmsg',e.message||String(e))}
+async function action(route,d={},target='#globalmsg',text='Request completed'){try{const r=await api(route,d);msg(target,r.message||text);await poll();return true}catch(e){msg(target,e.message);return false}}
+function resetInput(){keys.clear();drag=null;axis=[0,0];$('#knob').style.transform='none';$$('[data-key]').forEach(b=>b.classList.remove('on'))}
+function disarm(){armGeneration++;resetInput();if(lease){let old=lease;lease=null;api('disarm',{lease:old}).catch(()=>{})}msg('#armmsg','Disarmed')}
+function show(p){disarm();page=p;$$('.page').forEach(e=>e.classList.toggle('active',e.id===p));$$('nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===p));if(p==='maps'||p==='navigation')listMaps().catch(report);draw()}
+$$('[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));$$('[data-go]').forEach(b=>b.onclick=()=>show(b.dataset.go));
+// BEGIN DEDICATED LOGIN
+let loggedIn=false, loggingIn=false;
+function lockLogin(message=''){
+    loggedIn=false;disarm();code='';state={};document.body.classList.remove('authenticated');
+    $('#code').value='';msg('#login-error',message);msg('#connection','DISCONNECTED');
+    $('#logout').disabled=true;
+}
+$('#login-form').onsubmit=async e=>{
+    e.preventDefault();if(loggingIn||loggedIn)return;
+    loggingIn=true;$('#connect').disabled=true;msg('#login-error','');
+    code=$('#code').value; // Keep in memory only; never persist in browser storage.
+    try{
+        if(!code)throw Error('Enter your robot password');
+        state=await api('status');loggedIn=true;document.body.classList.add('authenticated');
+        $('#code').value='';show('home');msg('#globalmsg','');
+        await poll(true);
+        if(loggedIn)listMaps().catch(report);
+    }catch(e){lockLogin(e.message||'Unable to connect');}
+    finally{loggingIn=false;$('#connect').disabled=false;}
+};
+$('#logout').onclick=async()=>{
+    if(!loggedIn)return;
+    try{
+        const s=await api('status');
+        if(s.mode!=='idle'||s.transition||s.active||s.exploring||s.armed){msg('#globalmsg','Return the robot to Idle before logging out.');return;}
+        lockLogin();
+    }catch(e){report(e)}
+};
+// END DEDICATED LOGIN
+const num=(v,n=0)=>Number.isFinite(v)?v.toFixed(n):'--';
+async function poll(force=false){if(!loggedIn||!code||polling)return;polling=true;try{let previousMode=state.mode, beforeLease=lease;state=await api('status');if(!loggedIn)return;$('#logout').disabled=state.mode!=='idle'||state.transition||state.active||state.exploring||state.armed;if(previousMode&&previousMode!==state.mode){mapData=null;mapImage=null;mapVersion=-1;point=null;$('#confirm').checked=false}msg('#phase',state.phase||state.mode||'Idle');msg('#navtechnical',(state.phase||'')+' | '+Object.entries(state.lifecycle||{}).map(([k,v])=>k+': '+v).join(' | '));msg('#navtime',num(state.elapsed)+' s');msg('#navdistance',num(state.remaining,2)+' m');msg('#navspeed',num(state.speed,2)+' m/s');for(const id of ['manualmode','idle','retry'])$('#'+id).disabled=state.transition;$('#manualmode').disabled||=state.mode==='manual';$('#retry').disabled||=state.mode!=='navigation'||!state.localized||state.active;msg('#connection','CONNECTED');updateOverview(state);msg('#left',num(state.left));msg('#right',num(state.right));msg('#mapstate',state.exploring?'Exploring':'Stopped');msg('#armmsg',lease&&state.armed?'Armed':driveError|| (state.ready?state.manual_reason:'Manual mode unavailable'));if(beforeLease&&lease===beforeLease&&!state.armed){lease=null;resetInput()}$('#speed').max=state.max_rpm;msg('#cap',state.max_rpm+' RPM');$('#arm').disabled=state.mode!=='manual'||!state.ready||!!lease;for(const id of ['explore','pause','save','mapstop'])$('#'+id).disabled=state.mode!=='mapping';$('#explore').disabled||=!state.nav_ready||state.transition||state.exploring||state.active||state.blocked;$('#save').disabled||=state.exploring||state.active;for(const id of ['load','pose','goal','sendpose','startnav','cancel'])$('#'+id).disabled=state.mode!=='navigation';$('#load').disabled=state.transition||state.active||state.exploring||!selected;$('#sendpose').disabled||=state.transition||state.active||!state.selected;$('#startnav').disabled||=!state.nav_ready||state.transition||!state.localized||state.active||state.blocked||!point||tool!=='goal'||!$('#confirm').checked;msg('#tool',tool==='pose'?'Select initial pose':'Select destination');if(state.mode==='navigation'&&state.active)msg('#navmsg',state.goal);if(!state.active&&lastActive)msg('#navmsg',state.goal);lastActive=state.active;simpleControls();if(state.map_version!==mapVersion&&state.map_version>0&&(page==='mapping'||page==='navigation')){const m=await api('map');const im=await image(m.image);mapData=m;mapImage=im;mapVersion=m.version}draw()}catch(e){if(e.httpStatus===403){lockLogin('Session expired or password changed. Log in again.');if(force)throw e;return;}msg('#connection',force?'DISCONNECTED':'Connection delayed');updateOverview(null);for(const id of ['manualmode','arm','explore','pause','save','load','pose','goal','sendpose','startnav','retry'])$('#'+id).disabled=true;if(force)throw e}finally{polling=false}}
+
+// BEGIN COMPACT OVERVIEW
+const overviewKeys=['pi','motor','lidar','tf','slam','mapserver','amcl','nav2'];
+function updateOverview(s){
+  const o=s?.overview||{},c=o.components||{};
+  msg('#temp',Number.isFinite(s?.temp)?num(s.temp,1)+'°C':'--');
+  msg('#disk',Number.isFinite(s?.free)?num(s.free,2)+' GB':'--');
+  msg('#overview-ram',Number.isFinite(o.ram_used)&&Number.isFinite(o.ram_total)?num(o.ram_used,1)+' / '+num(o.ram_total,1)+' GB':'--');
+  let u=o.uptime;
+  msg('#overview-uptime',Number.isFinite(u)?(Math.floor(u/86400)?Math.floor(u/86400)+'d ':'')+String(Math.floor(u/3600)%24).padStart(2,'0')+'h '+String(Math.floor(u/60)%60).padStart(2,'0')+'m':'--');
+  for(const key of overviewKeys){const e=$('#overview-'+key),v=c[key];e.textContent=v?.label||(s?'Unknown':'Disconnected');e.dataset.tone=v?.tone||'off';}
+  msg('#opmode',s?.mode? s.mode.charAt(0).toUpperCase()+s.mode.slice(1):'--');
+}
+{const url=new URL(location.href);url.protocol='https:';url.port='8443';url.pathname='/';url.search='';url.hash='';$('#overview-terminal-link').href=url.href;}
+// END COMPACT OVERVIEW
+
+let lastActive=false,driveError='';setInterval(()=>poll(),650);
+function image(src){return new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(Error('Map image could not load'));im.src=src})}
+let mapListGeneration=0;
+async function listMaps(){
+    if(!code)return;const generation=++mapListGeneration;const {maps}=await api('maps');if(generation!==mapListGeneration||!code)return;
+    const sel=$('#selectmap'),list=$('#maplist');sel.replaceChildren();list.replaceChildren();msg('#mapcount',maps.length+' map'+(maps.length===1?'':'s'));
+    selected=maps.includes(selected)?selected:(maps[0]||'');
+    for(const name of maps){
+        const o=document.createElement('option');o.value=name;o.textContent=name;sel.append(o);
+        const r=document.createElement('div');r.className='map-card';const im=document.createElement('img');im.className='map-thumb';im.alt='Map preview';
+        const info=document.createElement('div');info.className='map-card-info';const t=document.createElement('strong');t.textContent=name;
+        const buttons=document.createElement('div');buttons.className='map-card-buttons';const b=document.createElement('button');b.className='primary';b.textContent='Use map';
+        b.onclick=()=>{selected=name;point=null;$('#confirm').checked=false;previewImage=null;show('navigation');sel.value=name;msg('#navmsg','Load selected map before driving.')};
+        const del=document.createElement('button');del.className='map-delete';del.textContent='Delete';del.dataset.mapDelete=name;del.disabled=state.mode==='navigation'||state.transition;
+        del.onclick=async()=>{if(state.mode==='navigation'||state.transition){msg('#librarymsg','Return to Idle before deleting maps.');return}if(confirm('Permanently delete '+name+' and its SLAM files?')){if(await action('delete',{name,confirmed:true},'#librarymsg'))await listMaps()}};
+        buttons.append(b,del);info.append(t,buttons);r.append(im,info);list.append(r);
+    }
+    sel.value=selected;if(!maps.length){list.textContent='No saved maps yet.';previewImage=null;draw();return}
+    if(page==='navigation'&&selected)await preview();
+    // Fetch thumbnails sequentially only on the Maps page, not while driving.
+    if(page==='maps')for(const r of list.querySelectorAll('.map-card')){if(generation!==mapListGeneration||page!=='maps'||!code)break;try{const name=r.querySelector('[data-map-delete]').dataset.mapDelete;const m=await api('preview',{name});if(generation===mapListGeneration&&page==='maps')r.querySelector('img').src=m.image}catch(e){r.querySelector('img').alt='Preview unavailable'}}
+}
+async function preview(){const name=selected;if(!name)return;let m=await api('preview',{name});let im=await image(m.image);if(name===selected){previewImage=im;draw()}}
+$('#selectmap').onchange=()=>{selected=$('#selectmap').value;point=null;$('#confirm').checked=false;preview().catch(report);msg('#navmsg','Load selected map before driving.')};
+function canvas(id){let parent=$(id),c=parent.querySelector('canvas');if(!c){c=document.createElement('canvas');c.className='map';parent.replaceChildren(c)}return c}
+function worldToPixel(p,m){let [ox,oy,a]=m.origin,dx=p[0]-ox,dy=p[1]-oy,c=Math.cos(a),s=Math.sin(a);return [(c*dx+s*dy)/m.res,m.height-(-s*dx+c*dy)/m.res]}
+function pixelToWorld(p,m){let [ox,oy,a]=m.origin,x=p[0]*m.res,y=(m.height-p[1])*m.res,c=Math.cos(a),s=Math.sin(a);return [ox+c*x-s*y,oy+s*x+c*y]}
+const views={};function view(id){return views[id]||(views[id]={rot:0,zoom:1,dx:0,dy:0,pan:false,mat:null})}
+function render(id,im,live){const c=canvas(id),v=view(id.slice(1)),w=im?.naturalWidth||1,h=im?.naturalHeight||1;const cw=Math.max(320,Math.min(900,Math.round(c.parentElement.clientWidth||640))),ch=Math.round(cw*.75);if(c.width!==cw)c.width=cw;if(c.height!==ch)c.height=ch;c.style.aspectRatio='4/3';let g=c.getContext('2d');g.setTransform(1,0,0,1,0,0);g.fillStyle='#0d1928';g.fillRect(0,0,cw,ch);if(!im){g.fillStyle='#a5d9f4';g.font='16px system-ui';g.fillText('Waiting for map',20,100);v.mat=null;return}const quarter=Math.abs(v.rot%180)===90;let k=Math.min(cw/(quarter?h:w),ch/(quarter?w:h))*.94*v.zoom;g.translate(cw/2+v.dx,ch/2+v.dy);g.rotate(v.rot*Math.PI/180);g.scale(k,k);g.translate(-w/2,-h/2);v.mat=g.getTransform();g.imageSmoothingEnabled=false;g.drawImage(im,0,0,w,h);if(!live||!mapData)return;let m=mapData;const project=p=>worldToPixel(p,m);function dot(p,color,r){let [x,y]=project(p);g.fillStyle=color;g.beginPath();g.arc(x,y,r/k,0,2*Math.PI);g.fill()}
+if(state.path?.length){g.strokeStyle='#16a34a';g.lineWidth=3/k;g.beginPath();state.path.forEach((p,i)=>{let [x,y]=project(p);i?g.lineTo(x,y):g.moveTo(x,y)});g.stroke()}
+for(let p of state.points||[])dot(p,'#f87171',1.5);if(state.pose){let [x,y]=project(state.pose);g.save();g.translate(x,y);g.rotate(-(state.pose[2]-m.origin[2]));g.fillStyle='#0284c7';g.fillRect(-.063/m.res,-.136/m.res,.282/m.res,.272/m.res);g.strokeStyle='white';g.lineWidth=1/k;g.beginPath();g.moveTo(.20/m.res,0);g.lineTo(.10/m.res,-.06/m.res);g.lineTo(.10/m.res,.06/m.res);g.closePath();g.stroke();g.restore()}if(point&&id==='#navmap'){dot(point,tool==='pose'?'#2563eb':'#eab308',7);let [x,y]=project(point),a=Number($('#heading').value)*Math.PI/180-m.origin[2];g.strokeStyle=tool==='pose'?'#2563eb':'#eab308';g.lineWidth=2/k;g.beginPath();g.moveTo(x,y);g.lineTo(x+36/k*Math.cos(a),y-36/k*Math.sin(a));g.stroke();g.beginPath();let ex=x+36/k*Math.cos(a),ey=y-36/k*Math.sin(a);g.moveTo(ex,ey);g.lineTo(ex-9/k*Math.cos(a-.45),ey+9/k*Math.sin(a-.45));g.moveTo(ex,ey);g.lineTo(ex-9/k*Math.cos(a+.45),ey+9/k*Math.sin(a+.45));g.stroke()}}
+
+function draw(){if(page==='mapping')render('#exploremap',mapImage,state.mode==='mapping');if(page==='navigation'){const live=state.mode==='navigation'&&state.selected===selected&&mapImage&&mapVersion===state.map_version;render('#navmap',live?mapImage:previewImage,!!live)}}
+function heading(n){n=Math.round(((n+180)%360+360)%360-180);$('#heading').value=n;msg('#headingtext',n+'°');$('#confirm').checked=false;draw()}
+function attachMap(id){const c=canvas('#'+id),v=view(id);let pointer=null,start=null,anchor=null;function pos(e){const r=c.getBoundingClientRect();return new DOMPoint((e.clientX-r.left)*c.width/r.width,(e.clientY-r.top)*c.height/r.height)}function world(p){let q=p.matrixTransform(v.mat.inverse());return pixelToWorld([q.x,q.y],mapData)}c.onpointerdown=e=>{if(pointer!==null||!v.mat)return;const p=pos(e);const canSelect=id==='navmap'&&state.mode==='navigation'&&state.selected===selected&&mapData&&mapVersion===state.map_version&&!state.active&&!state.transition;if(!v.pan&&!canSelect)return;pointer=e.pointerId;c.setPointerCapture(pointer);start=p;if(v.pan||e.button===2){anchor=null;return}anchor=world(p);point=anchor;$('#confirm').checked=false;draw()};c.onpointermove=e=>{if(pointer!==e.pointerId)return;let p=pos(e);if(!anchor){v.dx+=p.x-start.x;v.dy+=p.y-start.y;start=p;draw()}else if(Math.hypot(p.x-start.x,p.y-start.y)>6){let q=world(p);heading(Math.atan2(q[1]-anchor[1],q[0]-anchor[0])*180/Math.PI)}};c.onpointerup=c.onpointercancel=c.onlostpointercapture=e=>{if(pointer!==e.pointerId)return;pointer=null;anchor=null;if(id==='navmap'&&point){msg('#navmsg',(tool==='pose'?'Initial pose':'Goal')+' selected');simpleControls()}};c.oncontextmenu=e=>e.preventDefault();c.onwheel=e=>{e.preventDefault();v.zoom=Math.max(.5,Math.min(12,v.zoom*(e.deltaY<0?1.2:1/1.2)));draw()}}
+for(const id of ['navmap','exploremap'])attachMap(id);$$('[data-view] button').forEach(b=>b.onclick=()=>{const v=view(b.parentElement.dataset.view);switch(b.dataset.v){case 'left':v.rot-=90;break;case 'right':v.rot+=90;break;case 'in':v.zoom=Math.min(12,v.zoom*1.4);break;case 'out':v.zoom=Math.max(.5,v.zoom/1.4);break;case 'pan':v.pan=!v.pan;b.classList.toggle('primary',v.pan);break;case 'reset':v.rot=0;v.zoom=1;v.dx=v.dy=0;v.pan=false;b.parentElement.querySelector('[data-v=pan]').classList.remove('primary')}draw()});
+$('#headingminus').onclick=()=>heading(Number($('#heading').value)-1);$('#headingplus').onclick=()=>heading(Number($('#heading').value)+1);
+$('#load').onclick=async()=>{point=null;$('#confirm').checked=false;mapVersion=-1;if(!selected)return;if(state.mode!=='navigation'||state.selected!==selected){if(!confirm('Start navigation with '+selected+'? Stop the current mode first if it is moving.'))return;if(!await action('switch',{mode:'navigation',name:selected},'#navmsg'))return}else if(!state.localized){msg('#navmsg','Set initial pose');}else if(!await action('load',{name:selected},'#navmsg','Map loaded. Set initial pose.'))return;tool='pose';draw()};$('#pose').onclick=()=>{tool='pose';point=null;$('#confirm').checked=false;view('navmap').pan=false;$("[data-view=navmap] [data-v=pan]").classList.remove('primary');msg('#navmsg','Select position and drag toward heading.');draw();simpleControls()};$('#goal').onclick=()=>{tool='goal';point=null;$('#confirm').checked=false;view('navmap').pan=false;$("[data-view=navmap] [data-v=pan]").classList.remove('primary');msg('#navmsg','Select destination.');draw();simpleControls()};$('#heading').oninput=()=>{msg('#headingtext',$('#heading').value+'°');$('#confirm').checked=false;draw()};function xy(){if(!point)throw Error('Select a point on the live map');if(state.selected!==selected||mapVersion!==state.map_version)throw Error('Load current map first');return {name:selected,version:mapVersion,x:point[0],y:point[1],yaw:Number($('#heading').value)*Math.PI/180}}
+$('#sendpose').onclick=async()=>{try{if(tool!=='pose')throw Error('Choose Set initial pose first');if(await action('pose',xy(),'#navmsg','Initial pose sent. Verify actual robot alignment on map.')){point=null;tool='goal';$('#confirm').checked=false;draw()}}catch(e){msg('#navmsg',e.message)}};$('#startnav').onclick=async()=>{try{if(tool!=='goal')throw Error('Select destination');await action('goal',{...xy(),confirmed:$('#confirm').checked},'#navmsg','Goal accepted')}catch(e){msg('#navmsg',e.message)}};$('#cancel').onclick=()=>action('stop',{},'#navmsg','Cancellation requested. Verify stopped.');let mappingBusy=false,mappingPaused=false,manualBusy=false,mappingCancelled=false;
+async function beginExploration(resume=false){
+    if(mappingBusy||state.transition||state.active||state.exploring)return;
+    if(!confirm((resume?'Resume':'Start')+' supervised autonomous exploration?'))return;
+    mappingBusy=true;mappingCancelled=false;simpleControls();
+    try{
+        if(state.mode!=='mapping'){
+            mappingPaused=false;
+            if(!await action('switch',{mode:'mapping'},'#mapmsg','Mapping initialized'))return;
+        }
+        if(mappingCancelled||page!=='mapping'||!loggedIn){msg('#mapmsg','Mapping initialized. Return to Mapping to start exploration.');return}
+        if(await action('explore',{},'#mapmsg','Exploring'))mappingPaused=false;
+    }finally{mappingBusy=false;simpleControls()}
+}
+$('#explore').onclick=()=>beginExploration(false);
+$('#pause').onclick=async()=>{
+    if(mappingBusy)return;
+    if(!state.exploring)return beginExploration(true);
+    mappingBusy=true;simpleControls();try{if(await action('stop',{},'#mapmsg','Paused. Verify robot stopped.'))mappingPaused=true}finally{mappingBusy=false;simpleControls()}
+};
+$('#mapstop').onclick=async()=>{mappingCancelled=true;mappingPaused=false;await action('stop',{},'#mapmsg','Stopped. Verify robot stopped.');simpleControls()};$('#save').onclick=async()=>{if(await action('save',{name:$('#mapname').value.trim()},'#mapmsg'))await listMaps()};
+$('#arm').onclick=async()=>{driveError='';resetInput();let gen=++armGeneration;try{let r=await api('arm');if(gen!==armGeneration||page!=='manual'){await api('disarm',{lease:r.lease});return}lease=r.lease;seq=0;msg('#armmsg','Armed');send()}catch(e){msg('#armmsg',e.message)}};
+async function send(){if(!lease||sending)return;sending=true;let current=lease, moving=axis.some(v=>Math.abs(v)>0);try{await api('drive',{lease:current,seq:++seq,x:axis[0],y:axis[1],rpm:Number($('#speed').value)})}catch(e){if(lease===current){if(!moving&&!axis.some(v=>Math.abs(v)>0)&&e.name==='AbortError'){return}driveError='Drive stopped: '+e.message;disarm();msg('#armmsg',driveError)}}finally{sending=false}}
+setInterval(send,80);function drive(x,y){if(!lease)return;axis=[x,y];send()}
+function release(){resetInput();send()}function keydrive(){drive(Number(keys.has('d'))-Number(keys.has('a')),Number(keys.has('w'))-Number(keys.has('s')));$$('[data-key]').forEach(b=>b.classList.toggle('on',keys.has(b.dataset.key)))}$('#speed').oninput=()=>msg('#rpm',$('#speed').value+' RPM');let joy=$('#joy');function move(e){let r=joy.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2,lim=r.width*.29,f=Math.min(1,lim/Math.max(1,Math.hypot(x,y)));x*=f;y*=f;$('#knob').style.transform=`translate(${x}px,${y}px)`;drive(x/lim,-y/lim)}joy.onpointerdown=e=>{if(!lease||drag!==null)return;keys.clear();drag=e.pointerId;joy.setPointerCapture(e.pointerId);move(e)};joy.onpointermove=e=>{if(drag===e.pointerId)move(e)};joy.onpointerup=joy.onpointercancel=joy.onlostpointercapture=e=>{if(drag===e.pointerId)release()};$('#manstop').onclick=()=>{disarm();if(state.mode==='manual')api('stop').catch(report)};function mode(k){release();$('#joyview').hidden=k;$('#keyview').hidden=!k;$('#joybtn').classList.toggle('primary',!k);$('#keybtn').classList.toggle('primary',k)}$('#joybtn').onclick=()=>mode(false);$('#keybtn').onclick=()=>mode(true);$$('[data-key]').forEach(b=>{b.onpointerdown=e=>{if(!lease)return;b.setPointerCapture(e.pointerId);keys.add(b.dataset.key);keydrive()};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>{keys.delete(b.dataset.key);keydrive()}});function translate(k){return {ArrowUp:'w',ArrowDown:'s',ArrowLeft:'a',ArrowRight:'d'}[k]||k.toLowerCase()}const heldDriveKeys=new Set();let shortcutArming=false;
+document.addEventListener('keydown',async e=>{
+    const k=translate(e.key), movement=['w','a','s','d'].includes(k);
+    if(movement)heldDriveKeys.add(e.code||e.key);
+    if(page!=='manual'||e.target.matches('input,select,textarea')||e.target.isContentEditable)return;
+    if(e.ctrlKey||e.altKey||e.metaKey)return;
+    if(k===' '){e.preventDefault();disarm();return}
+    if(k==='e'){
+        e.preventDefault();
+        if(e.repeat||shortcutArming||lease||heldDriveKeys.size||keys.size||drag!==null||axis.some(v=>v!==0)||state.transition||state.mode!=='manual'||!state.ready||$('#arm').disabled)return;
+        shortcutArming=true;
+        try{await $('#arm').onclick()}finally{shortcutArming=false}
+        return;
+    }
+    if(movement&&shortcutArming){e.preventDefault();disarm();return}
+    if(movement&&lease&&drag===null){e.preventDefault();if(!e.repeat){keys.add(k);keydrive()}}
+});
+document.addEventListener('keyup',e=>{heldDriveKeys.delete(e.code||e.key);keys.delete(translate(e.key));if(page==='manual'&&drag===null)keydrive()});
+window.addEventListener('blur',()=>heldDriveKeys.clear());window.addEventListener('blur',disarm);window.addEventListener('pagehide',disarm);document.addEventListener('visibilitychange',()=>{if(document.hidden)disarm()});
+$('#manualmode').onclick=async()=>{if(manualBusy||state.mode==='manual')return;driveError='';manualBusy=true;simpleControls();try{await action('switch',{mode:'manual'},'#armmsg')}finally{manualBusy=false;simpleControls()}};
+function simpleControls(){
+    const manual=state.mode==='manual',mapping=state.mode==='mapping',nav=state.mode==='navigation';
+    $('#manualmode').hidden=manual;$('#manualmode').disabled=manualBusy||state.transition||state.active||state.exploring;
+    $('#manualmode').textContent=manualBusy?'Starting manual mode…':'Start manual mode';
+    $('#arm').hidden=!manual;$('#arm').disabled=!manual||!state.ready||!!lease||!!state.armed||state.transition||manualBusy;
+    $('#arm').textContent=lease&&state.armed?'Manual driving enabled':'Enable manual driving (E)';
+    if(!mapping)mappingPaused=false;
+    $('#explore').hidden=mapping&&(state.exploring||mappingPaused);
+    $('#explore').disabled=mappingBusy||state.transition||state.active||state.exploring||!!state.blocked||(mapping&&!state.nav_ready);
+    $('#explore').textContent=mappingBusy?'Initializing…':'Start exploration';
+    $('#pause').hidden=!mapping||(!state.exploring&&!mappingPaused);
+    $('#pause').textContent=state.exploring?'Pause':'Resume';
+    $('#pause').disabled=mappingBusy||state.transition||(!state.exploring&&(!state.nav_ready||state.active||state.blocked));
+    $('#mapstop').disabled=!mapping;$('#save').disabled=!mapping||state.transition||state.active||state.exploring||mappingBusy;
+    msg('#mapstate',!mapping?'Standby':state.transition?'Initializing':state.exploring?'Exploring':mappingPaused?'Paused':state.nav_ready?'Stopped':'Initializing');
+    const failure=/failed|timed out/i.test(state.phase||'');
+    $('#retry').hidden=!(nav&&failure&&!state.nav_ready);
+    $('#retry').disabled=!nav||state.transition||state.active||!failure;
+    $('#pose').disabled=!nav||state.active||state.transition||!state.selected;
+    $('#goal').disabled=!nav||state.active||state.transition||!state.nav_ready||!state.localized;
+    $('#sendpose').disabled=!nav||state.active||state.transition||!state.selected||tool!=='pose'||!point||state.selected!==selected||mapVersion!==state.map_version;
+    for(const b of $$('[data-map-delete]'))b.disabled=nav||state.transition;
+    if(nav&&state.transition)msg('#navmsg',/localiz|AMCL pose/i.test(state.phase||'')?'Localizing…':'Initializing navigation…');
+    else if(nav&&failure)msg('#navmsg','Initialization failed. See Technical details or set initial pose again.');
+}
+$('#idle').onclick=()=>{mappingCancelled=true;disarm();action('switch',{mode:'idle'})};$('#retry').onclick=()=>action('retry',{},'#navmsg');
+for(let b of $$('.page button:not([data-go]):not([data-key])'))if(!['joybtn','keybtn','manstop','headingminus','headingplus'].includes(b.id)&&!b.dataset.v)b.disabled=true;
+</script></body></html>

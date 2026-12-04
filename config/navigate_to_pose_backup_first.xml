@@ -1,0 +1,79 @@
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <Sequence name="BoundedNavigation">
+      <Script code="recovery_attempts := 0; recovery_started := false" />
+      <Parallel name="NavigationWithWatchdog" success_count="1" failure_count="1">
+        <Sequence name="RecoveryTimeout">
+          <Precondition if="recovery_started" else="RUNNING">
+            <AlwaysSuccess />
+          </Precondition>
+          <ForceFailure>
+            <Sleep msec="120000" />
+          </ForceFailure>
+        </Sequence>
+        <RecoveryNode number_of_retries="8" name="NavigateRecovery">
+          <PipelineSequence name="NavigateWithReplanning">
+            <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector" />
+            <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector" />
+            <RateController hz="1.0">
+              <RecoveryNode number_of_retries="1" name="ComputePathToPose">
+                <ComputePathToPose goal="{goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}" />
+                <Sequence>
+                  <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}" />
+                  <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap" />
+                </Sequence>
+              </RecoveryNode>
+            </RateController>
+            <RecoveryNode number_of_retries="1" name="FollowPath">
+              <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}" />
+              <Sequence>
+                <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}" />
+                <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap" />
+              </Sequence>
+            </RecoveryNode>
+          </PipelineSequence>
+          <Sequence>
+            <Fallback>
+              <WouldAControllerRecoveryHelp error_code="{follow_path_error_code}" />
+              <WouldAPlannerRecoveryHelp error_code="{compute_path_error_code}" />
+              <AreErrorCodesPresent error_code="{compute_path_error_code}" error_codes_to_check="205;305" />
+            </Fallback>
+            <ReactiveFallback name="RecoveryFallback">
+              <GoalUpdated />
+              <RoundRobin name="RecoveryActions">
+                <Sequence name="BackupAttempt">
+                  <ScriptCondition code="recovery_attempts &lt; 8" />
+                  <Script code="recovery_attempts += 1; recovery_started = true" />
+                  <BackUp backup_dist="-0.25" backup_speed="0.125" error_code_id="{backup_code_id}" time_allowance="8.0" />
+                </Sequence>
+                <Sequence name="CostmapClearAttempt">
+                  <ScriptCondition code="recovery_attempts &lt; 8" />
+                  <Script code="recovery_attempts += 1; recovery_started = true" />
+                  <Sequence name="ClearingActions">
+                    <ClearEntireCostmap name="ClearLocalCostmap-Subtree" service_name="local_costmap/clear_entirely_local_costmap" />
+                    <ClearEntireCostmap name="ClearGlobalCostmap-Subtree" service_name="global_costmap/clear_entirely_global_costmap" />
+                  </Sequence>
+                </Sequence>
+                <Sequence name="ClockwiseSpinAttempt">
+                  <ScriptCondition code="recovery_attempts &lt; 8" />
+                  <Script code="recovery_attempts += 1; recovery_started = true" />
+                  <Spin spin_dist="-0.785398" error_code_id="{spin_error_code}" time_allowance="6.0" />
+                </Sequence>
+                <Sequence name="AnticlockwiseSpinAttempt">
+                  <ScriptCondition code="recovery_attempts &lt; 8" />
+                  <Script code="recovery_attempts += 1; recovery_started = true" />
+                  <Spin spin_dist="0.785398" error_code_id="{spin_error_code}" time_allowance="6.0" />
+                </Sequence>
+                <Sequence name="WaitAttempt">
+                  <ScriptCondition code="recovery_attempts &lt; 8" />
+                  <Script code="recovery_attempts += 1; recovery_started = true" />
+                  <Wait wait_duration="2.0" />
+                </Sequence>
+              </RoundRobin>
+            </ReactiveFallback>
+          </Sequence>
+        </RecoveryNode>
+      </Parallel>
+    </Sequence>
+  </BehaviorTree>
+</root>

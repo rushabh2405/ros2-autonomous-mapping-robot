@@ -22,8 +22,13 @@ class MotorBridge(Node):
         self.wheel_radius = 0.03409
         self.wheel_base = 0.2391
         self.max_rpm = 200.0
-        # Motors stall below 30 RPM: lift tiny-but-real commands to 30, treat noise as stop.
-        self.min_rpm = 30.0
+        # Exploration defaults; navigation overrides these at startup.
+        self.declare_parameter('min_rpm', 30.0)
+        self.declare_parameter('allow_min_rpm_boost', True)
+        self.min_rpm = self.get_parameter('min_rpm').value
+        self.allow_min_rpm_boost = self.get_parameter(
+            'allow_min_rpm_boost'
+        ).value
         self.stop_deadband_rpm = 6.0   # ~0.02 m/s; collision_monitor's approach fade ends here
         self.ramp_rpm_per_tick = 30.0  # 0->100 RPM in 0.4 s; limits wheel slip that smears SLAM
 
@@ -102,7 +107,9 @@ class MotorBridge(Node):
         self.get_logger().info(
             f'Motor bridge started. '
             f'Radius={self.wheel_radius:.5f} m, '
-            f'Wheelbase={self.wheel_base:.4f} m'
+            f'Wheelbase={self.wheel_base:.4f} m, '
+            f'Min RPM={self.min_rpm:.1f}, '
+            f'RPM boost={self.allow_min_rpm_boost}'
         )
 
     # ------------------------------------
@@ -144,10 +151,14 @@ class MotorBridge(Node):
         elif peak < self.stop_deadband_rpm:
             left_rpm = right_rpm = 0.0
         elif peak < self.min_rpm:
-            # Scale both wheels up together so the turn ratio (path curvature) is kept.
-            scale = self.min_rpm / peak
-            left_rpm *= scale
-            right_rpm *= scale
+            if self.allow_min_rpm_boost:
+                # Exploration: preserve the turn ratio while boosting RPM.
+                scale = self.min_rpm / peak
+                left_rpm *= scale
+                right_rpm *= scale
+            else:
+                # Navigation: never boost a safety-limited command.
+                left_rpm = right_rpm = 0.0
 
         self.left_target_rpm = left_rpm
         self.right_target_rpm = right_rpm
