@@ -14,8 +14,3 @@ web_control/password.sha256
 web_control/robot.key
 web_control/robot.crt
 web_control/logs/
-build/
-install/
-log/
-__pycache__/
-*.pyc

@@ -1,0 +1,17 @@
+/**:
+  ros__parameters:
+    use_stamped: false
+    topics:
+      auto:
+        topic: /cmd_vel_auto
+        timeout: 0.5
+        priority: 10
+      manual:
+        topic: /cmd_vel_manual
+        timeout: 0.3
+        priority: 100
+    locks:
+      auto_lock:
+        topic: /mapping_auto_lock
+        timeout: 0.3
+        priority: 50

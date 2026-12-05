@@ -101,15 +101,16 @@ class Robot:
         from nav2_msgs.action import NavigateToPose
         from nav2_msgs.srv import LoadMap
         from std_srvs.srv import Empty
+        from std_msgs.msg import Bool
         from lifecycle_msgs.srv import GetState
         from action_msgs.srv import CancelGoal
         from action_msgs.msg import GoalStatusArray
         from rcl_interfaces.srv import GetParameters
         from rclpy.action import ActionClient
         from tf2_ros import Buffer, TransformListener
-        self.rclpy=rclpy; self.node=Node('robot_web_dashboard'); self.mode="idle"; self.manual=Manual(args.max_rpm); self.op=threading.RLock(); self.stack=Stack(ROOT); self.phase="Idle"; self.transition=False; self.nav_ready=False; self.life={}; self.last_life=0.; self.feedback=None; self.goal_started=0.; self.pub=None; self.life_pending={}; self.GetState=GetState
+        self.rclpy=rclpy; self.node=Node('robot_web_dashboard'); self.mode="idle"; self.manual=Manual(args.max_rpm); self.op=threading.RLock(); self.stack=Stack(ROOT); self.phase="Idle"; self.transition=False; self.nav_ready=False; self.life={}; self.feedback=None; self.goal_started=0.; self.pub=None; self.life_pending={}; self.GetState=GetState
         self.Twist=Twist; self.Pose=PoseWithCovarianceStamped; self.Navigate=NavigateToPose; self.Load=LoadMap; self.Cancel=CancelGoal; self.GetParameters=GetParameters
-        self.map=None; self.grid=None; self.version=0; self.odom=None; self.odom_at=0.; self.scan=None; self.scan_at=0.; self.points=[]; self.path=[]; self.path_at=0.; self.pose=None; self.amcl_at=0.; self.amcl_msg=None; self.init_at=0.; self.selected=None; self.goal_status='Idle'; self.goal_active=False; self.external_active=False; self.explorer=None; self.blocked=False; self.closed=False; self.shutting=False; self.map_snapshot=(None,0)
+        self.map=None; self.grid=None; self.version=0; self.odom=None; self.odom_at=0.; self.scan=None; self.scan_at=0.; self.points=[]; self.path=[]; self.path_at=0.; self.pose=None; self.amcl_at=0.; self.amcl_msg=None; self.init_at=0.; self.selected=None; self.goal_status='Idle'; self.goal_active=False; self.external_active=False; self.explorer=None; self.blocked=False; self.closed=False; self.shutting=False; self.halt_requested=threading.Event(); self.map_snapshot=(None,0)
         n=self.node; q=QoSProfile(depth=1,durability=DurabilityPolicy.TRANSIENT_LOCAL,reliability=ReliabilityPolicy.RELIABLE)
         n.create_subscription(Odometry,'/odom',self.on_odom,10)
         n.create_subscription(OccupancyGrid,'/map',self.on_map,q); n.create_subscription(LaserScan,'/scan',self.on_scan,qos_profile_sensor_data)
@@ -119,14 +120,87 @@ class Robot:
         self.tf=Buffer(); self.listener=TransformListener(self.tf,n)
         self.nav=ActionClient(n,NavigateToPose,'/navigate_to_pose'); self.loader=n.create_client(LoadMap,'/map_server/load_map'); self.cancel=n.create_client(CancelGoal,'/navigate_to_pose/_action/cancel_goal'); self.params=n.create_client(GetParameters,'/amcl/get_parameters'); self.initial=n.create_publisher(PoseWithCovarianceStamped,'/initialpose',10)
         self.Empty=Empty; self.nomotion=n.create_client(Empty,'/request_nomotion_update')
+        # Keep the serial port open across mode changes; stopping the driver restarts this A1 motor.
+        self.lidar_stack=Stack(ROOT); self.lidar_on=None
+        self.lidar_start=n.create_client(Empty,'/start_motor')
+        self.lidar_stop=n.create_client(Empty,'/stop_motor')
+        # Mapping velocity arbitration. The lock expires closed if this node dies.
+        self.Bool=Bool; self.mapping_auto=False; self.mapping_assist=False
+        # Track Nav2's child actions so a cancelled navigation goal cannot leave a recovery moving.
+        self.motion_active={}
+        self.motion_terminal={}
+        self.motion_clients={}
+        for action in ('follow_path','spin','backup','drive_on_heading','assisted_teleop','wait'):
+            topic='/'+action+'/_action/'
+            n.create_subscription(GoalStatusArray,topic+'status',lambda m,a=action:self.on_motion_status(a,m),q)
+            self.motion_clients[action]=n.create_client(CancelGoal,topic+'cancel_goal')
+        self.mux_lock=n.create_publisher(Bool,'/mapping_auto_lock',1)
+        self.mux_manual=n.create_publisher(Twist,'/cmd_vel_manual',1)
         n.create_timer(.25,self.update_pose)
         self.life_clients={name:n.create_client(GetState,'/'+name+'/get_state') for name in (*NAV_NODES,'amcl','map_server')}
         n.create_timer(.05,self.manual_tick)
         n.create_timer(.5,self.lifecycle_tick)
+    def start_lidar_driver(self):
+        if self.lidar_stack.jobs and self.lidar_stack.alive(): return
+        self.lidar_stack.stop()
+        self.lidar_on=None
+        if self.names() & {'sllidar_node','rplidar_node'}:
+            raise ValueError('Another LiDAR driver is running; stop its original terminal')
+        self.lidar_stack.start('lidar','ros2','launch','sllidar_ros2','sllidar_a1_launch.py')
+    def set_lidar_motor(self,enabled):
+        if not self.lidar_stack.jobs or not self.lidar_stack.alive():
+            if enabled: raise ValueError('LiDAR driver unavailable')
+            self.lidar_on=None; return
+        if self.lidar_on is enabled: return
+        if enabled and (self.halt_requested.is_set() or self.shutting): raise ValueError('Stop requested')
+        self.lidar_on=None
+        client=self.lidar_start if enabled else self.lidar_stop
+        if not client.wait_for_service(timeout_sec=10.): raise ValueError('LiDAR motor service unavailable')
+        self.wait(client.call_async(self.Empty.Request()),8)
+        self.lidar_on=enabled
+        # Do not accept scans from before the motor service replied.
+        self.scan=None; self.scan_at=0.
+        print('LiDAR motor '+('start' if enabled else 'stop')+' acknowledged',flush=True)
+    def old_mode_nodes(self):
+        exempt={'robot_web_dashboard'}
+        if self.lidar_stack.jobs and self.lidar_stack.alive(): exempt.add('sllidar_node')
+        return self.names() & (ROBOT_NODES-exempt)
+    def fresh_lidar_scan(self):
+        scan=self.scan
+        return (self.lidar_stack.alive() and self.lidar_on is True and scan is not None
+                and time.monotonic()-self.scan_at<1.5
+                and any(math.isfinite(r) and scan.range_min<=r<=scan.range_max for r in scan.ranges))
+    def mapping_graph(self):
+        # Allow several behavior plugins, but never another motor-command publisher.
+        n=self.node
+        def pubs(topic,kind='geometry_msgs/msg/Twist'):
+            es=n.get_publishers_info_by_topic(topic)
+            if any(e.topic_type!=kind or e.node_namespace!='/' for e in es): return None
+            return [e.node_name for e in es]
+        def sub(topic,name,kind='geometry_msgs/msg/Twist'):
+            return any(e.node_name==name and e.node_namespace=='/' and e.topic_type==kind
+                       for e in n.get_subscriptions_info_by_topic(topic))
+        auto=pubs('/cmd_vel_auto')
+        return (auto is not None and auto.count('controller_server')==1
+                and set(auto)<={'controller_server','behavior_server'}
+                and pubs('/cmd_vel_manual')==['robot_web_dashboard']
+                and pubs('/mapping_auto_lock','std_msgs/msg/Bool')==['robot_web_dashboard']
+                and pubs('/cmd_vel_nav')==['twist_mux']
+                and pubs('/cmd_vel')==['collision_monitor']
+                and sub('/cmd_vel_auto','twist_mux') and sub('/cmd_vel_manual','twist_mux')
+                and sub('/mapping_auto_lock','twist_mux','std_msgs/msg/Bool')
+                and sub('/cmd_vel_nav','collision_monitor') and sub('/cmd_vel','motor_bridge'))
+    def lock_mapping(self):
+        # Caller holds manual.lock. Zero commands use the same collision-monitor path.
+        self.mapping_auto=False; self.mapping_assist=False
+        self.manual.ready=False; self.manual.clear('Mapping stopped')
+        self.mux_lock.publish(self.Bool(data=True))
+        self.mux_manual.publish(self.Twist())
     def lifecycle_tick(self):
         if self.mode not in ('navigation','mapping'): return
         required=(*NAV_NODES,'map_server','amcl') if self.mode=='navigation' else NAV_NODES
         for name in required:
+            if name in NAV_NODES and 'nav2' not in self.stack.jobs: continue
             c=self.life_clients[name]; old=self.life_pending.get(name)
             if old and not old.done(): continue
             if not c.service_is_ready(): self.life[name]=('unavailable',0.); continue
@@ -136,7 +210,8 @@ class Robot:
                 try: self.life[name]=(f.result().current_state.label,time.monotonic())
                 except Exception: self.life[name]=('error',0.)
             f.add_done_callback(result)
-        self.nav_ready=self.lifecycle_ok(required) and self.stack.alive() and self.pose is not None and getattr(self,'tf_fresh',False) and time.monotonic()-self.scan_at<1.5 and time.monotonic()-self.odom_at<.6
+        self.nav_ready=self.lifecycle_ok(required) and self.stack.alive() and self.lidar_stack.alive() and self.lidar_on is True and self.pose is not None and getattr(self,'tf_fresh',False) and time.monotonic()-self.scan_at<1.5 and time.monotonic()-self.odom_at<.6
+        if self.mode=='mapping': self.nav_ready=self.nav_ready and self.mapping_graph()
     def lifecycle_ok(self,names):
         now=time.monotonic()
         return all(self.life.get(n,('',0))[0]=='active' and now-self.life.get(n,('',0))[1]<2.5 for n in names)
@@ -145,12 +220,18 @@ class Robot:
     def wait_until(self,fn,label,seconds=30):
         end=time.monotonic()+seconds
         while time.monotonic()<end and not self.shutting:
+            if self.halt_requested.is_set() and not label.startswith('old '): raise ValueError('Stop requested')
             if not self.stack.alive(): raise ValueError('Process exited: '+', '.join(self.stack.failures())+'; see web_control/logs')
+            if label=='Nav2 activation':
+                failure=self.stack.nav_startup_error()
+                if failure: raise ValueError(failure+'; see nav2.log')
             if fn(): return
             time.sleep(.15)
         raise ValueError('Timed out waiting for '+label+'; see web_control/logs')
     def reset_data(self):
-        self.map=self.grid=None; self.map_snapshot=(None,self.version); self.pose=None; self.scan=None; self.odom=None; self.odom_at=self.scan_at=self.amcl_at=self.init_at=0.; self.selected=None; self.path=[]; self.points=[]; self.amcl_msg=None; self.goal_active=self.external_active=False; self.blocked=False; self.nav_ready=False; self.life.clear(); self.goal_status='Idle'; self.feedback=None; self.goal_started=0.
+        self.mapping_auto=False; self.mapping_assist=False
+        self.motion_active.clear(); self.motion_terminal.clear()
+        self.map=self.grid=None; self.map_snapshot=(None,self.version); self.pose=None; self.tf_fresh=False; self.scan=None; self.odom=None; self.odom_at=self.scan_at=self.amcl_at=self.init_at=0.; self.selected=None; self.path=[]; self.points=[]; self.amcl_msg=None; self.goal_active=self.external_active=False; self.blocked=False; self.nav_ready=False; self.life.clear(); self.goal_status='Idle'; self.feedback=None; self.goal_started=0.
         for f in self.life_pending.values(): f.cancel()
         self.life_pending.clear(); self.tf.clear()
     def stop_stack(self):
@@ -163,34 +244,62 @@ class Robot:
             if pub is not None: pub.publish(self.Twist())
         if pub is not None: time.sleep(.2); self.node.destroy_publisher(pub)
         self.stack.stop(); self.mode='idle'; self.reset_data()
-        if not self.shutting: self.wait_until(lambda:not (self.names() & (ROBOT_NODES-{'robot_web_dashboard'})),'old ROS nodes to exit',15)
+        self.set_lidar_motor(False)
+        if not self.shutting: self.wait_until(lambda:not self.old_mode_nodes(),'old ROS nodes to exit',15)
         self.manual.ready=False
     def switch(self,mode,name=None):
         if mode not in ('idle','manual','mapping','navigation'): raise ValueError('Invalid mode')
         path=map_file(name) if mode=='navigation' else None
         if path: saved_preview(name)
-        if self.transition or self.shutting: raise ValueError('Mode transition unavailable')
+        if self.transition or self.shutting or (mode!='idle' and self.halt_requested.is_set()): raise ValueError('Mode transition unavailable or stop requested')
+        if self.mapping_assist and mode!='idle': raise ValueError('Return to Mapping or stop the current map first')
         if mode!='idle' and (self.goal_active or self.external_active or (self.explorer and self.explorer.poll() is None)): raise ValueError('Stop active navigation or exploration first')
         self.transition=True
         try:
-            self.phase='Stopping old mode'; self.stop_stack()
+            self.phase='Stopping old mode'
+            # Already idle: no shutdown work, unless old robot nodes are still visible.
+            if self.mode!='idle' or self.stack.jobs or self.old_mode_nodes():
+                self.stop_stack()
+            else: self.reset_data()
+            if mode in ('idle','manual'): self.set_lidar_motor(False)
             if mode=='idle': self.phase='Idle'; return
+            if self.halt_requested.is_set(): raise ValueError('Stop requested')
             self.phase='Starting '+mode; self.mode=mode; self.stack.base(mode)
+            self.phase='Waiting for motor bridge and odometry'
             self.wait_until(lambda:'motor_bridge' in self.names() and time.monotonic()-self.odom_at<.6,'motor bridge and odometry')
             if mode=='manual':
                 self.pub=self.node.create_publisher(self.Twist,'/cmd_vel',10); self.phase='Manual ready; arm to drive'; return
-            self.wait_until(lambda:time.monotonic()-self.scan_at<1.5,'LiDAR')
+            self.phase='Starting LiDAR motor'
+            self.start_lidar_driver(); self.set_lidar_motor(True)
+            self.phase='Waiting for LiDAR'
+            self.wait_until(self.fresh_lidar_scan,'LiDAR')
             if mode=='navigation':
                 self.stack.localization(path)
                 self.wait_until(lambda:self.lifecycle_ok(('map_server','amcl')) and self.grid is not None,'map server and AMCL')
                 self.selected=name; self.phase='Set initial pose; Nav2 starts after localization'; return
+            self.phase='Waiting for SLAM map and transform'
             self.stack.slam(); self.wait_until(lambda:self.grid is not None and self.pose is not None and getattr(self,'tf_fresh',False),'SLAM map and transform',45)
             self.stack.nav(mode); self.phase='Waiting for Nav2'; self.wait_until(lambda:self.nav_ready,'Nav2 activation',60); self.phase='Exploration ready'
         except Exception as e:
+            print('Startup failed:', e, flush=True)
             try: self.stop_stack()
-            except Exception as stop_error: self.blocked=True; self.phase='STOP FAILED: '+str(stop_error); raise
+            except Exception as stop_error:
+                self.blocked=True; self.phase='Startup failed: '+str(e)+'; cleanup failed: '+str(stop_error)
+                raise ValueError(self.phase) from stop_error
             self.phase='Startup failed: '+str(e); raise
         finally: self.transition=False
+    def halt(self):
+        # Interrupt readiness waits and disarm immediately. Only one thread owns process shutdown.
+        self.halt_requested.set()
+        with self.manual.lock:
+            self.manual.ready=False; self.manual.clear('Stop requested')
+            if self.mode=='mapping': self.lock_mapping()
+            if self.mode=='manual' and self.pub is not None: self.pub.publish(self.Twist())
+        with self.op:
+            try:
+                self.switch('idle')
+                return {'message':'Idle; verify robot stopped'}
+            finally: self.halt_requested.clear()
     def start_navigation_after_pose(self):
         self.transition=True
         try: self._start_navigation_after_pose()
@@ -229,7 +338,13 @@ class Robot:
         self.amcl_msg=m
         if self.init_at and (m.header.stamp.sec*1000000000+m.header.stamp.nanosec)<getattr(self,'init_stamp',0): return
         self.amcl_at=time.monotonic()
-    def on_status(self,m): self.external_active=any(s.status in (1,2,3) for s in m.status_list)
+    def on_status(self,m):
+        self.external_active=any(s.status in (1,2,3) for s in m.status_list)
+        if self.mode=='mapping': self.on_motion_status('navigate_to_pose',m)
+    def on_motion_status(self,action,m):
+        if self.mode!='mapping': return
+        self.motion_active[action]=any(s.status in (1,2,3) for s in m.status_list)
+        self.motion_terminal[action]={bytes(s.goal_info.goal_id.uuid) for s in m.status_list if s.status in (4,5,6)}
     def on_map(self,m):
         if self.mode not in ('mapping','navigation'): return
         self.grid=m; self.version+=1; self.map_snapshot=(m,self.version); self.map=None
@@ -247,11 +362,34 @@ class Robot:
                     if math.isfinite(r) and scan.range_min<=r<=min(scan.range_max,8.): self.points.append([x+r*math.cos(angle),y+r*math.sin(angle)])
             except Exception: self.points=[]
     def manual_tick(self):
+        if self.mode=='mapping':
+            with self.manual.lock:
+                if self.mode!='mapping': return
+                now=time.monotonic()
+                safe=(not self.halt_requested.is_set() and not self.shutting and not self.transition
+                      and not self.blocked and self.stack.alive() and self.nav_ready
+                      and self.lifecycle_ok(NAV_NODES) and self.lidar_stack.alive()
+                      and self.lidar_on is True and now-self.scan_at<1.5 and now-self.odom_at<.6
+                      and getattr(self,'tf_fresh',False))
+                allowed=(safe and self.mapping_auto and not self.mapping_assist
+                         and self.explorer is not None and self.explorer.poll() is None)
+                self.manual.ready=bool(safe and self.mapping_assist and not self.mapping_auto
+                                       and not self.external_active and not self.goal_active
+                                       and not any(self.motion_active.copy().values()) and self.explorer is None)
+                if not self.manual.ready and self.manual.lease: self.manual.clear('Mapping assistance not ready')
+                self.manual.expire()
+                self.mux_lock.publish(self.Bool(data=not allowed))
+                if not allowed:
+                    msg=self.Twist()
+                    if self.manual.ready and self.manual.lease:
+                        msg.linear.x=self.manual.v; msg.angular.z=self.manual.w
+                    self.mux_manual.publish(msg)
+            return
         if self.mode!="manual" or self.pub is None: return
         n=self.node; conflict=n.count_publishers('/cmd_vel')>1 or bool(self.names() & {'controller_server','collision_monitor','house_explorer','bt_navigator'})
         with self.manual.lock:
             if self.pub is None or self.mode!='manual': return
-            self.manual.ready=not self.shutting and not self.transition and self.stack.alive() and not conflict and 'motor_bridge' in self.names() and time.monotonic()-self.odom_at<.6 and n.count_subscribers('/cmd_vel')>0
+            self.manual.ready=not self.halt_requested.is_set() and not self.shutting and not self.transition and self.stack.alive() and not conflict and 'motor_bridge' in self.names() and time.monotonic()-self.odom_at<.6 and n.count_subscribers('/cmd_vel')>0
             if not self.manual.ready and self.manual.lease: self.manual.clear("ROS conflict or stale odometry")
             self.manual.expire(); msg=self.Twist(); msg.linear.x=self.manual.v; msg.angular.z=self.manual.w
             if not conflict: self.pub.publish(msg)
@@ -263,7 +401,7 @@ class Robot:
         if not client.wait_for_service(timeout_sec=.5): raise ValueError('Required ROS service unavailable')
         return self.wait(client.call_async(req),seconds)
     def require(self,mode):
-        if self.closed or self.shutting or self.transition or self.mode!=mode: raise ValueError('Start dashboard in '+mode+' mode')
+        if self.halt_requested.is_set() or self.closed or self.shutting or self.transition or self.mode!=mode: raise ValueError('Start dashboard in '+mode+' mode')
     def idle(self):
         if self.blocked or self.goal_active or self.external_active or 'house_explorer' in self.names() or (self.explorer and self.explorer.poll() is None): raise ValueError('Stop active goals/exploration first; restart if cancel failed')
         if time.monotonic()-self.odom_at>.6: raise ValueError('No fresh odometry')
@@ -279,8 +417,10 @@ class Robot:
         return x,y,a
     def fill(self,p,xyz):
         x,y,a=xyz; p.position.x=x; p.position.y=y; p.orientation.z=math.sin(a/2); p.orientation.w=math.cos(a/2)
-    def stop(self):
+    def stop(self,wait_explorer=False):
         if self.mode in ('idle','manual'): self.manual.stop(); return
+        if self.mode=='mapping':
+            with self.manual.lock: self.lock_mapping()
         # Stop the owned explorer first, then cancel all NavigateToPose goals.
         if self.explorer and self.explorer.poll() is None:
             os.killpg(self.explorer.pid,signal.SIGINT)
@@ -290,6 +430,8 @@ class Robot:
                 try: self.explorer.wait(timeout=2)
                 except subprocess.TimeoutExpired: os.killpg(self.explorer.pid,signal.SIGKILL); self.explorer.wait(timeout=2)
         self.explorer=None
+        if wait_explorer:
+            self.wait_until(lambda:'house_explorer' not in self.names(),'old explorer node to exit',8)
         if 'house_explorer' in self.names():
             # An external explorer cannot be stopped safely by this dashboard.
             self.blocked=True
@@ -300,20 +442,102 @@ class Robot:
                 res=self.service(self.cancel,self.Cancel.Request())
                 if res.return_code not in (0,3): raise ValueError('Cancel rejected')
                 self.goal_status='Cancel requested; verify robot stopped'
+                return res
             except Exception: self.blocked=True; raise
         elif self.goal_active or self.external_active: self.blocked=True; raise ValueError('Cannot cancel; use physical motor cutoff')
+    def wait_mapping_stationary(self, pending=None):
+        # Require sustained fresh zero odometry and terminal status for every cancelled goal.
+        since=None
+        def stopped():
+            nonlocal since
+            try: self.idle()
+            except ValueError: since=None; return False
+            done=all(ids<=self.motion_terminal.get(name,set()) for name,ids in (pending or {}).items())
+            if (not done or any(self.motion_active.copy().values()) or not self.nav_ready
+                    or not self.mapping_graph()):
+                since=None; return False
+            now=time.monotonic()
+            if since is None: since=now
+            return now-since>=.6
+        self.wait_until(stopped,'stationary robot and finished Nav2 goals',12)
+    def cancel_motion_goals(self,parent):
+        # The parent goal is cancelled first; it must stop creating child goals.
+        if parent is None: raise ValueError('Navigation cancellation service unavailable')
+        ids={bytes(g.goal_id.uuid) for g in parent.goals_canceling}
+        self.wait_until(lambda:not self.external_active and not self.goal_active
+                        and ids<=self.motion_terminal.get('navigate_to_pose',set()),'navigation goal cancellation',10)
+        pending={}
+        for name,client in self.motion_clients.items():
+            if self.halt_requested.is_set(): raise ValueError('Stop requested')
+            result=self.service(client,self.Cancel.Request(),3)
+            if result.return_code not in (0,3): raise ValueError('Cannot cancel '+name)
+            pending[name]={bytes(g.goal_id.uuid) for g in result.goals_canceling}
+        self.wait_mapping_stationary(pending)
+    def begin_assist(self):
+        self.require('mapping')
+        if self.mapping_assist: return
+        if not self.mapping_auto or self.explorer is None or self.explorer.poll() is not None:
+            raise ValueError('Start exploration before requesting manual assistance')
+        self.transition=True
+        try:
+            with self.manual.lock: self.lock_mapping()
+            self.phase='Stopping exploration for manual assistance'
+            parent=self.stop(wait_explorer=True)
+            self.cancel_motion_goals(parent)
+            self.require_nav_ready()
+            with self.manual.lock:
+                if self.halt_requested.is_set(): raise ValueError('Stop requested')
+                self.mapping_assist=True
+            self.phase='Manual assistance ready; arm to drive'
+        except Exception as e:
+            self.blocked=True; self.phase='Manual assistance failed: '+str(e)
+            raise
+        finally: self.transition=False
+    def launch_explorer(self):
+        if self.grid is None or self.pose is None or time.monotonic()-self.scan_at>1.5 or not self.nav.server_is_ready() or 'collision_monitor' not in self.names(): raise ValueError('Wait for SLAM, LiDAR and Nav2')
+        self.require_nav_ready()
+        if not self.mapping_graph(): raise ValueError('Mapping velocity route not ready')
+        if self.halt_requested.is_set(): raise ValueError('Stop requested')
+        with (self.stack.logdir/'explorer.log').open('w') as log:
+            self.explorer=subprocess.Popen(['ros2','run','motor_bridge','explorer','--ros-args','-p','enable_navigation:=true'],cwd=ROOT,stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+        with self.manual.lock:
+            self.mapping_assist=False; self.mapping_auto=not self.halt_requested.is_set()
+            self.manual.ready=False; self.manual.clear('Autonomous exploration')
+        self.phase='Exploring'
+    def resume_assist(self):
+        self.require('mapping')
+        if not self.mapping_assist: raise ValueError('No manual assistance session')
+        with self.manual.lock:
+            self.manual.expire()
+            if self.manual.lease: raise ValueError('Disarm manual driving before returning to Mapping')
+            self.transition=True; self.manual.ready=False; self.manual.clear('Resuming exploration')
+            self.mux_lock.publish(self.Bool(data=True)); self.mux_manual.publish(self.Twist())
+        try:
+            self.phase='Waiting for robot to stop before resuming'
+            self.wait_mapping_stationary()
+            self.launch_explorer()
+        except Exception as e:
+            self.phase='Resume failed: '+str(e)
+            raise
+        finally: self.transition=False
+    def require_manual(self):
+        self.require('mapping' if self.mapping_assist else 'manual')
     def command(self,route,d):
         if route=='disarm':
             with self.manual.lock:
                 if d.get('lease') and d['lease']==self.manual.lease: self.manual.clear('Operator disarmed')
             return {}
-        if route=='drive': self.require('manual'); self.manual.drive(d); return {}
+        if route=='drive': self.require_manual(); self.manual.drive(d); return {}
         if route=='arm':
             if not _DIAG_LOCK.acquire(blocking=False): raise ValueError('Wait for the diagnostic command to finish')
-            try: self.require('manual'); return {'lease':self.manual.arm()}
+            try: self.require_manual(); return {'lease':self.manual.arm()}
             finally: _DIAG_LOCK.release()
         if route=='stop' and self.mode=='manual': self.manual.stop(); return {}
         with self.op:
+            if route=='assist':
+                self.begin_assist(); return {'message':self.phase}
+            if route=='resume_assist':
+                self.resume_assist(); return {'message':self.phase}
             if route=='switch':
                 self.switch(d.get('mode'),d.get('name')); return {'message':self.phase}
             if route=='delete':
@@ -352,11 +576,11 @@ class Robot:
                 self.goal_status='Navigating'; handle.get_result_async().add_done_callback(self.finished); return {}
             if route=='explore':
                 self.require('mapping'); self.idle()
-                if self.grid is None or self.pose is None or time.monotonic()-self.scan_at>1.5 or not self.nav.server_is_ready() or 'collision_monitor' not in self.names(): raise ValueError('Wait for SLAM, LiDAR and Nav2')
-                self.require_nav_ready()
-                self.explorer=subprocess.Popen(['ros2','run','motor_bridge','explorer','--ros-args','-p','enable_navigation:=true'],cwd=ROOT,start_new_session=True); return {}
+                if self.mapping_assist: raise ValueError('Disarm and resume mapping first')
+                self.launch_explorer(); return {}
             if route=='save':
                 self.require('mapping'); self.idle(); name=d.get('name')
+                if self.mapping_assist: raise ValueError('Stop manual assistance before saving')
                 if self.grid is None or not isinstance(name,str) or not NAME.fullmatch(name): raise ValueError('Enter a valid map name')
                 MAPS.mkdir(exist_ok=True); p=MAPS/name
                 if any(MAPS.glob(name+'.*')): raise ValueError('Map already exists')
@@ -408,7 +632,10 @@ class Robot:
         else: waiting('motor','No feedback' if motor else 'Unavailable')
         lidar = bool(names & {'sllidar_node','rplidar_node','rplidar_composition'})
         scan = self.scan is not None and now - self.scan_at < 1.5
-        if not auto: standby('lidar', lidar)
+        if not auto:
+            if lidar and self.lidar_on is False: put('lidar','Standby','off')
+            elif lidar: put('lidar','Motor state unknown','warn')
+            else: standby('lidar')
         elif scan: put('lidar','Active','ok')
         else: waiting('lidar','No scans')
         odom_tf = False
@@ -449,12 +676,22 @@ class Robot:
         self._overview_cache = (mode, now, result)
         return result
     # END COMPACT OVERVIEW
+    def exploration_result(self):
+        if self.mode != 'mapping' or self.explorer is None:
+            return None
+        result = self.explorer.poll()
+        if result is None:
+            return None
+        if self.external_active or self.goal_active:
+            return 'Explorer exited; navigation goal may still be active. Press STOP.'
+        return ('Exploration complete: no eligible targets. Review and save the map.'
+                if result == 0 else 'Explorer exited unexpectedly; see explorer.log.')
     def status(self):
         now=time.monotonic(); odom=self.odom if now-self.odom_at<1.0 else None; v=w=None
         if odom: v=odom.twist.twist.linear.x; w=odom.twist.twist.angular.z
         try: temp=float(Path('/sys/class/thermal/thermal_zone0/temp').read_text())/1000
         except OSError: temp=None
-        return dict(overview=self.overview_status(),phase=('Process exited: '+', '.join(self.stack.failures())+'; stop mode and inspect logs' if self.stack.failures() else self.phase),transition=self.transition,nav_ready=self.nav_ready,lifecycle={k:v[0] for k,v in self.life.copy().items()},manual_reason=self.manual.reason,speed=v,elapsed=(now-self.goal_started if self.goal_active and self.goal_started else None),remaining=(float(self.feedback.distance_remaining) if self.goal_active and self.feedback is not None and math.isfinite(self.feedback.distance_remaining) else None),mode=self.mode,ready=self.manual.ready,armed=bool(self.manual.lease),max_rpm=self.manual.cap,odom=odom is not None,rpm=None if v is None else v*60/(2*math.pi*RADIUS),left=None if v is None else (v-w*TRACK/2)*60/(2*math.pi*RADIUS),right=None if v is None else (v+w*TRACK/2)*60/(2*math.pi*RADIUS),temp=temp,free=shutil.disk_usage('/').free/2**30,scan=now-self.scan_at<1.5,pose=self.pose,points=self.points,path=self.path if now-self.path_at<3 else [],map_version=self.version,selected=self.selected,localized=bool(self.init_at and self.amcl_at>self.init_at and self.pose is not None),goal=self.goal_status,active=self.goal_active or self.external_active,exploring=bool(self.explorer and self.explorer.poll() is None),blocked=self.blocked)
+        return dict(mapping_assist=self.mapping_assist,exploration_result=self.exploration_result(),overview=self.overview_status(),phase=('Process exited: '+', '.join(self.stack.failures())+'; stop mode and inspect logs' if self.stack.failures() else self.phase),transition=self.transition,nav_ready=self.nav_ready,lifecycle={k:v[0] for k,v in self.life.copy().items()},manual_reason=self.manual.reason,speed=v,elapsed=(now-self.goal_started if self.goal_active and self.goal_started else None),remaining=(float(self.feedback.distance_remaining) if self.goal_active and self.feedback is not None and math.isfinite(self.feedback.distance_remaining) else None),mode=self.mode,ready=self.manual.ready,armed=bool(self.manual.lease),max_rpm=self.manual.cap,odom=odom is not None,rpm=None if v is None else v*60/(2*math.pi*RADIUS),left=None if v is None else (v-w*TRACK/2)*60/(2*math.pi*RADIUS),right=None if v is None else (v+w*TRACK/2)*60/(2*math.pi*RADIUS),temp=temp,free=shutil.disk_usage('/').free/2**30,scan=now-self.scan_at<1.5,pose=self.pose,points=self.points,path=self.path if now-self.path_at<3 else [],map_version=self.version if self.grid is not None else 0,selected=self.selected,localized=bool(self.init_at and self.amcl_at>self.init_at and self.pose is not None),goal=self.goal_status,active=self.goal_active or self.external_active,exploring=bool(self.explorer and self.explorer.poll() is None),blocked=self.blocked)
     def live_map(self):
         msg,version=self.map_snapshot
         if msg is None: raise ValueError('Waiting for /map')
@@ -552,6 +789,7 @@ def handler(robot,code):
                 elif route=='preview': out=saved_preview(d['name'])
                 elif route=='map': out=robot.live_map()
                 elif route=='diagnostic': out=diagnostic(robot,d)
+                elif route=='halt': out=robot.halt()
                 elif route in ('drive','arm','disarm') or (route=='stop' and robot.mode=='manual'): out=robot.command(route,d)
                 else:
                     if not robot.op.acquire(blocking=False): raise ValueError('Another operation is in progress. Wait for readiness; use physical cutoff if necessary.')
@@ -570,12 +808,18 @@ def main():
     rclpy.init(); robot=Robot(a); server=ThreadingHTTPServer((a.bind,a.port),handler(robot,code)); server.daemon_threads=True
     if a.tls_cert and a.tls_key:
         ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.load_cert_chain(a.tls_cert,a.tls_key); server.tls_context=ctx
-    worker=threading.Thread(target=server.serve_forever,daemon=True); worker.start()
+    worker=threading.Thread(target=server.serve_forever,daemon=True)
     # Keep executor alive during shutdown cancellation. SIGTERM uses same path.
     quit_event=threading.Event(); signal.signal(signal.SIGINT,lambda *_:quit_event.set()); signal.signal(signal.SIGTERM,lambda *_:quit_event.set())
     def spin():
         while rclpy.ok() and not robot.closed: rclpy.spin_once(robot.node,timeout_sec=.1)
     executor=threading.Thread(target=spin,daemon=True); executor.start()
+    try:
+        robot.start_lidar_driver(); robot.set_lidar_motor(False)
+    except Exception as e:
+        robot.phase='LiDAR standby failed: '+str(e)
+        print(robot.phase,flush=True)
+    worker.start()
     print(f'Idle dashboard listening on {a.bind}:{a.port}',flush=True)
     if a.bind!='127.0.0.1': print('Use trusted private LAN only. Verify TLS certificate.',flush=True)
     try:
@@ -586,6 +830,8 @@ def main():
             with robot.op: robot.stop_stack()
             time.sleep(.2)
         except Exception as e: print('Stop failed: use physical cutoff:',e,flush=True)
+        try: robot.lidar_stack.stop()
+        except Exception as e: print('LiDAR driver shutdown failed:',e,flush=True)
         robot.closed=True; executor.join(timeout=2); robot.node.destroy_node()
         if rclpy.ok(): rclpy.shutdown()
 if __name__=='__main__': main()

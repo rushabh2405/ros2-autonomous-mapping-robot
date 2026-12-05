@@ -100,6 +100,9 @@ class Explorer(Node):
         self.failure_streak = 0
         self.paused_until = 0.0
         self.next_search_at = 0.0  # idle back-off when nothing is left to explore
+        self.empty_searches = 0
+        self.completed = False
+        self.pending_acks = set()
         self.goal_seq = 0           # ignores callbacks from goals we already replaced
         self.seen_far = False
         self.switch_tried = False
@@ -404,6 +407,11 @@ class Explorer(Node):
 
     def tick(self):
         now = time.monotonic()
+        if self.completed:
+            return
+        if (now - self.last_map_at > 15.0 or now - self.last_scan_at > 2.0
+                or not self.nav.server_is_ready()):
+            self.empty_searches = 0
 
         # Read current robot pose in map frame
         try:
@@ -413,11 +421,13 @@ class Explorer(Node):
             q = tf.transform.rotation
             ryaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
         except TransformException as ex:
+            self.empty_searches = 0
             self.report(f'Waiting for map->base_link TF: {ex}')
             return
 
         # Monitor active goal: SLAM jump, physical stall, or timeout
         if self.goal is not None:
+            self.empty_searches = 0
             # 1. Check for sudden SLAM loop-closure correction
             if self.last_tf_xy is not None:
                 jump = math.hypot(rx - self.last_tf_xy[0], ry - self.last_tf_xy[1])
@@ -490,12 +500,24 @@ class Explorer(Node):
         self.markers(groups, candidate)
         if candidate is None:
             self.next_search_at = now + 3.0  # don't burn Pi CPU rescanning every 0.5 s
-            self.report(
-                f'EXPLORATION COMPLETE or blocked: frontiers={len(groups)}, '
-                f'reachable={count}, verified wall bins={len(self.wall_verified)}.'
-            )
+            # Do not mistake a bad map, stale sensors, or a temporary goal
+            # blacklist for completion. Keep the existing retry behavior.
+            eligible = (self.enabled and count > 0 and not self.failures
+                        and not self.pending_acks and self.goal_handle is None
+                        and now - self.last_scan_at <= 2.0
+                        and self.nav.server_is_ready())
+            self.empty_searches = self.empty_searches + 1 if eligible else 0
+            if self.empty_searches >= 3:
+                self.completed = True
+                self.report('Exploration complete: no eligible targets; review map.')
+            else:
+                self.report(
+                    f'No eligible target yet: frontiers={len(groups)}, '
+                    f'reachable={count}, verified wall bins={len(self.wall_verified)}.'
+                )
             return
 
+        self.empty_searches = 0
         _, gx, gy, _, _, kind = candidate
         self.report(
             f'{kind} goal ({gx:.2f}, {gy:.2f}); frontiers={len(groups)}; '
@@ -540,6 +562,7 @@ class Explorer(Node):
 
         request = NavigateToPose.Goal()
         request.pose = pose
+        self.pending_acks.add(seq)
         self.nav.send_goal_async(
             request, feedback_callback=lambda m: self.on_feedback(m, seq)
         ).add_done_callback(lambda f: self.on_goal_ack(f, seq))
@@ -560,6 +583,7 @@ class Explorer(Node):
             pass
 
     def on_goal_ack(self, future, seq):
+        self.pending_acks.discard(seq)
         if seq != self.goal_seq:
             return  # superseded; Nav2 aborts it on preemption
         try:
@@ -619,7 +643,8 @@ def main():
     rclpy.init()
     node = Explorer()
     try:
-        rclpy.spin(node)
+        while rclpy.ok() and not node.completed:
+            rclpy.spin_once(node, timeout_sec=0.5)
     except KeyboardInterrupt:
         if node.goal_handle is not None:
             try:
@@ -631,8 +656,9 @@ def main():
         node.destroy_node()
         if rclpy.ok():
             rclpy.shutdown()
+    return 0 if node.completed else 1
 
 
 if __name__ == '__main__':
-    main()
+    raise SystemExit(main())
 
