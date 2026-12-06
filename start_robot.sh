@@ -1,9 +1,13 @@
 
 #!/bin/bash
-# Usage:  ./start_robot.sh       -> explorer in PREVIEW (no driving)
-#         ./start_robot.sh drive -> explorer drives autonomously (mapping)
+# Usage: ./start_robot.sh drive -> autonomous mapping
 # Press Ctrl+C ONCE: saves the map (image + SLAM session) to ~/maps, then stops everything.
 # Robot programs run under setsid so Ctrl+C reaches only the explorer; SLAM stays alive to be saved.
+
+if [ "${1:-}" != "drive" ]; then
+  echo "Usage: ./start_robot.sh drive"
+  exit 1
+fi
 
 source /opt/ros/jazzy/setup.bash
 cd ~/robot_ws
@@ -36,7 +40,6 @@ save_and_stop() {
   stop_all
 }
 
-MODE=$1
 trap 'save_and_stop' EXIT
 
 echo "[1/6] motor bridge"; setsid ros2 run motor_bridge motor_bridge > $LOG/motor.log 2>&1 & sleep 3
@@ -54,10 +57,5 @@ echo "[5/6] nav2"
 setsid ros2 launch ~/robot_ws/launch/navigation_no_docking.launch.py \
   params_file:=$HOME/robot_ws/config/nav2_params.yaml > $LOG/nav2.log 2>&1 & sleep 12
 
-if [ "$MODE" = "drive" ]; then
-  echo "[6/6] explorer: AUTONOMOUS"
-  ros2 run motor_bridge explorer --ros-args -p enable_navigation:=true
-else
-  echo "[6/6] explorer: PREVIEW"
-  ros2 run motor_bridge explorer
-fi
+echo "[6/6] explorer: AUTONOMOUS"
+ros2 run motor_bridge explorer --ros-args -p enable_navigation:=true

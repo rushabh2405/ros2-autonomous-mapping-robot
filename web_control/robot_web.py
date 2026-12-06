@@ -356,7 +356,7 @@ class Robot:
         self.points=[]
         if self.scan is not None and time.monotonic()-self.scan_at<1.5:
             try:
-                scan=self.scan; t=self.tf.lookup_transform('map',scan.header.frame_id,Time()); x,y,a=t.transform.translation.x,t.transform.translation.y,yaw(t.transform.rotation)
+                scan=self.scan; t=self.tf.lookup_transform('map',scan.header.frame_id,Time.from_msg(scan.header.stamp)); x,y,a=t.transform.translation.x,t.transform.translation.y,yaw(t.transform.rotation)
                 for i in range(0,len(scan.ranges),max(1,len(scan.ranges)//180)):
                     r=scan.ranges[i]; angle=a+scan.angle_min+i*scan.angle_increment
                     if math.isfinite(r) and scan.range_min<=r<=min(scan.range_max,8.): self.points.append([x+r*math.cos(angle),y+r*math.sin(angle)])

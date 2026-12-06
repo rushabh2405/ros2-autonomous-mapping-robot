@@ -43,10 +43,10 @@ controller_server:
     FollowPath:
       plugin: "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
       desired_linear_vel: 0.45            # ~126 RPM cruise; 200 RPM max leaves room to steer
-      lookahead_dist: 0.55
-      min_lookahead_dist: 0.35
-      max_lookahead_dist: 0.90
-      lookahead_time: 1.5
+      lookahead_dist: 0.55 
+      min_lookahead_dist: 0.35 
+      max_lookahead_dist: 0.90 
+      lookahead_time: 1.5 
       use_velocity_scaled_lookahead_dist: true
       rotate_to_heading_angular_vel: 1.4  # ~47 RPM per wheel; SLAM corrects every ~9 deg of turn
       use_rotate_to_heading: true
@@ -75,14 +75,14 @@ local_costmap:
       rolling_window: true
       width: 3
       height: 3
-      resolution: 0.05
+      resolution: 0.05 
       footprint: "[[-0.08, -0.1365], [-0.08, 0.1365], [0.24, 0.1365], [0.24, -0.1365]]"
       footprint_padding: 0.01         # 27.3cm body -> 29.3cm: ~5cm spare per side in a 40cm gap
       plugins: ["voxel_layer", "inflation_layer"]
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 3.0          # soft gradient keeps paths centred in doorways
-        inflation_radius: 0.45
+        cost_scaling_factor: 3.0 # soft gradient keeps paths centred in doorways
+        inflation_radius: 0.45 
       voxel_layer:
         plugin: "nav2_costmap_2d::VoxelLayer"
         enabled: True
@@ -117,7 +117,7 @@ global_costmap:
       robot_base_frame: base_link
       footprint: "[[-0.08, -0.1365], [-0.08, 0.1365], [0.24, 0.1365], [0.24, -0.1365]]"
       footprint_padding: 0.01         # 27.3cm body -> 29.3cm: ~5cm spare per side in a 40cm gap
-      resolution: 0.05
+      resolution: 0.05 
       track_unknown_space: true
       plugins: ["static_layer", "obstacle_layer", "inflation_layer"]
       obstacle_layer:
@@ -139,8 +139,8 @@ global_costmap:
         map_subscribe_transient_local: True
       inflation_layer:
         plugin: "nav2_costmap_2d::InflationLayer"
-        cost_scaling_factor: 3.0
-        inflation_radius: 0.45
+        cost_scaling_factor: 3.0 
+        inflation_radius: 0.45 
       always_send_full_costmap: True
 
 map_saver:

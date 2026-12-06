@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """One ROS 2 Jazzy explorer: frontier navigation + short-range boundary coverage.
 
-Default is preview mode. Supervised navigation requires:
-    ros2 run motor_bridge explorer_node --ros-args -p enable_navigation:=true
+Autonomous navigation requires explicit opt-in:
+    ros2 run motor_bridge explorer --ros-args -p enable_navigation:=true
 
 No /cmd_vel publishers. All driving is handled by Nav2.
 """
@@ -11,7 +11,7 @@ import math
 import time
 
 from action_msgs.msg import GoalStatus
-from geometry_msgs.msg import Point, PoseStamped
+from geometry_msgs.msg import PoseStamped
 from nav2_msgs.action import NavigateToPose
 from nav_msgs.msg import OccupancyGrid
 import numpy as np
@@ -27,7 +27,6 @@ from rclpy.qos import (
 from rclpy.time import Time
 from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformException, TransformListener
-from visualization_msgs.msg import Marker, MarkerArray
 
 # Exact robot footprint is enforced separately by Nav2's costmaps.
 FREE_MAX = 20
@@ -38,7 +37,7 @@ GOAL_CLEARANCE_M = 0.30            # From walls: footprint swing radius 0.276m +
 GOAL_UNKNOWN_CLEARANCE_M = 0.15    # From unknown: unknown is not an obstacle, just unseen
 FRONTIER_MIN_M = 0.25
 FRONTIER_MAX_M = 1.00
-FRONTIER_GROUP_MIN = 5
+FRONTIER_GROUP_MIN_M = 0.25
 VERIFY_WALL_M = 1.50
 VIEWPOINT_MIN_WALL_M = 0.95
 VIEWPOINT_MAX_WALL_M = 1.45
@@ -68,13 +67,6 @@ class Explorer(Node):
         self.create_subscription(
             LaserScan, '/scan', self.scan_callback, qos_profile_sensor_data
         )
-        self.marker_pub = self.create_publisher(
-            MarkerArray, '/exploration/markers', 10
-        )
-        self.pose_pub = self.create_publisher(
-            PoseStamped, '/exploration/goal_preview', 10
-        )
-
         self.tf = Buffer()
         self.listener = TransformListener(self.tf, self)
         self.nav = ActionClient(self, NavigateToPose, '/navigate_to_pose')
@@ -111,7 +103,7 @@ class Explorer(Node):
         self.get_logger().warn(
             'AUTONOMOUS MODE ENABLED: supervise robot.'
             if self.enabled
-            else 'PREVIEW ONLY: no navigation goals will be sent.'
+            else 'Autonomous navigation disabled; exiting.'
         )
 
     def report(self, msg):
@@ -234,7 +226,7 @@ class Explorer(Node):
         return dist
 
     @staticmethod
-    def frontier_groups(free, unknown):
+    def frontier_groups(free, unknown, min_cells):
         touching = np.zeros_like(free)
         touching[1:, :] |= unknown[:-1, :]
         touching[:-1, :] |= unknown[1:, :]
@@ -258,7 +250,7 @@ class Explorer(Node):
                     if 0 <= nx < w and 0 <= ny < h and border[ny, nx] and not seen[ny, nx]:
                         seen[ny, nx] = True
                         q.append((nx, ny))
-            if len(group) >= FRONTIER_GROUP_MIN:
+            if len(group) >= min_cells:
                 groups.append(group)
         return groups
 
@@ -276,7 +268,7 @@ class Explorer(Node):
         unknown &= ~speck
 
         def cells(m):
-            return max(1, math.ceil(m / info.resolution))
+            return max(1, math.ceil(m / info.resolution - 1e-6))
 
         # Only walls block passage; speckled doorways seen from afar stay open.
         passage_safe = (free | speck) & ~self.dilate(wall, cells(PASSAGE_CLEARANCE_M))
@@ -299,7 +291,7 @@ class Explorer(Node):
 
         start = min(near, key=lambda pt: (pt[0] - cx) ** 2 + (pt[1] - cy) ** 2)
         reachable = self.distance_map([start], passage_safe)
-        groups = self.frontier_groups(free, unknown)
+        groups = self.frontier_groups(free, unknown, cells(FRONTIER_GROUP_MIN_M))
         self.failures = [f for f in self.failures if f[2] > time.monotonic()]
 
         candidates = []
@@ -309,8 +301,8 @@ class Explorer(Node):
         for group in groups:
             stride = max(1, len(group) // 8)
             for fx, fy in group[::stride]:
-                for gy in range(max(0, fy - max_cells), min(info.height, fy + max_cells + 1), 3):
-                    for gx in range(max(0, fx - max_cells), min(info.width, fx + max_cells + 1), 3):
+                for gy in range(max(0, fy - max_cells), min(info.height, fy + max_cells + 1), cells(0.15)):
+                    for gx in range(max(0, fx - max_cells), min(info.width, fx + max_cells + 1), cells(0.15)):
                         if reachable[gy, gx] < 0 or not goal_safe[gy, gx]:
                             continue
                         d = math.hypot(gx - fx, gy - fy) * info.resolution
@@ -325,7 +317,7 @@ class Explorer(Node):
                             continue
                         path = reachable[gy, gx] * info.resolution
                         # Mostly nearest-first (finishes this room), small bonus for big openings.
-                        score = path + 0.5 * d - 0.01 * min(60, len(group))
+                        score = path + 0.5 * d - 0.2 * min(3.0, len(group) * info.resolution)
                         candidates.append((score, wx, wy, fx, fy, 'frontier'))
 
         # Close-range wall verification (0.95 - 1.45m, clear line of sight).
@@ -341,8 +333,8 @@ class Explorer(Node):
             ww_x, ww_y = self.cell_to_world(int(wx_cell), int(wy_cell), info)
             if self.bin_at(ww_x, ww_y) in self.wall_verified:
                 continue
-            for gy in range(max(0, wy_cell - radius), min(info.height, wy_cell + radius + 1), 5):
-                for gx in range(max(0, wx_cell - radius), min(info.width, wx_cell + radius + 1), 5):
+            for gy in range(max(0, wy_cell - radius), min(info.height, wy_cell + radius + 1), cells(0.25)):
+                for gx in range(max(0, wx_cell - radius), min(info.width, wx_cell + radius + 1), cells(0.25)):
                     if reachable[gy, gx] < 0 or not goal_safe[gy, gx]:
                         continue
                     d = math.hypot(gx - wx_cell, gy - wy_cell) * info.resolution
@@ -363,47 +355,6 @@ class Explorer(Node):
         if not candidates:
             return None, groups, int(np.count_nonzero(reachable >= 0))
         return min(candidates, key=lambda g: g[0]), groups, int(np.count_nonzero(reachable >= 0))
-
-    def markers(self, groups, candidate):
-        frame = 'map'
-        stamp = self.get_clock().now().to_msg()
-        dots = Marker()
-        dots.header.frame_id = frame
-        dots.header.stamp = stamp
-        dots.ns = 'frontiers'
-        dots.id = 0
-        dots.type = Marker.POINTS
-        dots.action = Marker.ADD
-        dots.pose.orientation.w = 1.0
-        dots.scale.x = 0.05
-        dots.scale.y = 0.05
-        dots.color.r = 0.2
-        dots.color.g = 1.0
-        dots.color.a = 1.0
-        if self.map_msg:
-            for group in groups:
-                for x, y in group:
-                    wx, wy = self.cell_to_world(x, y, self.map_msg.info)
-                    dots.points.append(Point(x=wx, y=wy, z=0.04))
-
-        tgt = Marker()
-        tgt.header.frame_id = frame
-        tgt.header.stamp = stamp
-        tgt.ns = 'selected_goal'
-        tgt.id = 1
-        tgt.type = Marker.SPHERE
-        tgt.action = Marker.ADD if candidate else Marker.DELETE
-        tgt.pose.orientation.w = 1.0
-        tgt.scale.x = tgt.scale.y = tgt.scale.z = 0.16
-        tgt.color.b = 1.0
-        tgt.color.a = 1.0
-        if candidate:
-            _, wx, wy, _, _, _ = candidate
-            tgt.pose.position.x = wx
-            tgt.pose.position.y = wy
-            tgt.pose.position.z = 0.08
-
-        self.marker_pub.publish(MarkerArray(markers=[dots, tgt]))
 
     def tick(self):
         now = time.monotonic()
@@ -480,7 +431,6 @@ class Explorer(Node):
                 gx, gy, kind = self.goal
                 self.visited.append((gx, gy))
                 candidate, groups, _ = self.choose(rx, ry)
-                self.markers(groups, candidate)
                 if candidate is not None:
                     self.get_logger().info(f'PASSED {kind} ({gx:.2f}, {gy:.2f}); chaining next goal')
                     self.failure_streak = 0
@@ -497,7 +447,6 @@ class Explorer(Node):
             return
 
         candidate, groups, count = self.choose(rx, ry)
-        self.markers(groups, candidate)
         if candidate is None:
             self.next_search_at = now + 3.0  # don't burn Pi CPU rescanning every 0.5 s
             # Do not mistake a bad map, stale sensors, or a temporary goal
@@ -539,8 +488,6 @@ class Explorer(Node):
         heading = math.atan2(target_y - gy, target_x - gx)
         pose.pose.orientation.z = math.sin(heading / 2.0)
         pose.pose.orientation.w = math.cos(heading / 2.0)
-        self.pose_pub.publish(pose)
-
         if not self.enabled:
             return
         if not self.nav.server_is_ready():
@@ -643,6 +590,8 @@ def main():
     rclpy.init()
     node = Explorer()
     try:
+        if not node.enabled:
+            return 1
         while rclpy.ok() and not node.completed:
             rclpy.spin_once(node, timeout_sec=0.5)
     except KeyboardInterrupt:
