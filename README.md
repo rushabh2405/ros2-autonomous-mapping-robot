@@ -1,590 +1,275 @@
+# ROS 2 Autonomous Indoor Mapping and Navigation Robot
 
+**Master's Graduate Project | Computer Engineering | California State University, Fullerton | Fall 2026**
 
-\# ROS 2 Autonomous Indoor Mapping and Navigation Robot
+An autonomous differential-drive mobile robot that explores unknown indoor environments, generates occupancy-grid maps, localizes itself on saved maps, and navigates to user-selected destinations through a browser-based control interface.
 
-
-
-\## Project Overview
-
-
-
-An autonomous differential-drive mobile robot capable of exploring unknown indoor environments, generating maps, localizing itself, avoiding obstacles, and navigating to user-selected destinations through a web-based control interface.
-
-
-
-Developed as a Master's graduate project in Computer Engineering at California State University, Fullerton.
-
-
-
-\## Project Gallery
-
-
+The project integrates ROS 2 Jazzy on a Raspberry Pi 4 with an STM32F446RE for real-time motor control. A custom exploration algorithm extends the mapping workflow with close-range boundary verification, while a web dashboard enables headless operation without requiring RViz.
 
 <p align="center">
-
-&#x20; <img src="media/photos/1.jpeg" width="45%">
-
-&#x20; <img src="media/photos/2.jpeg" width="45%">
-
+  <img src="media/photos/1.jpeg" width="43%" alt="Top view of the robot"> <img src="media/photos/2.jpeg" width="43%" alt="Front view of the robot">
 </p>
+<p align="center"><em>Physical robot prototype: top and front views.</em></p>
 
+[Robot photographs](media/photos/) | [Dashboard screenshots](media/screenshots/) | [Demonstration video (MP4)](media/videos/1.mp4)
 
+## Key Features
 
-\[View All Robot Photographs](media/photos/)
+- Autonomous mapping using SLAM Toolbox and custom frontier-based exploration.
+- Close-range boundary verification and motion-based scan processing.
+- Saved-map localization using AMCL and autonomous navigation using Nav2.
+- Dynamic obstacle avoidance, software collision monitoring, and recovery behaviors.
+- STM32-based closed-loop motor speed control and calibrated differential-drive odometry.
+- Demonstrated navigation through a 40 cm passage in two experimental trials.
+- Password-protected HTTPS dashboard with joystick and keyboard control.
+- Live map, robot pose, LiDAR scan and planned-path visualization.
+- Map saving and loading, and manual assistance during autonomous mapping.
+- Automatic dashboard startup through systemd, with headless operation and idle startup.
 
+## Experimental Highlights
 
+| Metric | Observed result |
+| --- | --- |
+| Odometry distance error before calibration | 4.33% |
+| Odometry distance error after calibration | 0.18% |
+| Narrowest successfully tested passage | 40 cm |
+| Successful 40 cm passage trials | 2 |
+| Mean completion time for the two 40 cm trials | 37.58 s |
+| SLAM map resolution | 5 cm |
+| Saved-map navigation local costmap resolution | 2.5 cm |
 
-\[View Dashboard Screenshots](media/screenshots/)
+These results describe the reported experimental trials, not a general accuracy or safety guarantee.
 
+## Contents
 
+- [Hardware specifications](#hardware-specifications)
+- [System architecture](#system-architecture)
+- [STM32 firmware](#stm32-firmware)
+- [ROS 2 mapping and navigation](#ros-2-mapping-and-navigation)
+- [Autonomous exploration](#autonomous-exploration)
+- [Web-based control interface](#web-based-control-interface)
+- [Experimental results](#experimental-results)
+- [Repository structure](#repository-structure)
+- [Getting started](#getting-started)
+- [Safety and limitations](#safety-and-limitations)
+- [Future improvements](#future-improvements)
+- [Author](#author)
 
-\[Watch Robot Demonstration Video](media/videos/1.mp4)
-
-
-
-\## Key Features
-
-
-
-\- Autonomous indoor mapping using SLAM Toolbox
-
-\- Custom frontier-based autonomous exploration
-
-\- Close-range boundary verification
-
-\- Motion-based LiDAR scan processing
-
-\- Saved-map navigation using Nav2
-
-\- Adaptive Monte Carlo Localization (AMCL)
-
-\- Dynamic obstacle avoidance and collision monitoring
-
-\- STM32-based closed-loop motor speed control
-
-\- Calibrated differential-drive odometry
-
-\- Narrow-passage navigation
-
-\- Password-protected HTTPS web dashboard
-
-\- Manual driving using joystick and keyboard
-
-\- Real-time map, robot position, LiDAR and path visualization
-
-\- Map saving and loading
-
-\- Manual assistance during autonomous mapping
-
-\- Automatic dashboard startup using systemd
-
-\- Headless operation without requiring RViz
-
-
-
-\## Hardware Specifications
-
-
+## Hardware Specifications
 
 | Component | Specification |
-
-|---|---|
-
-| Main Computer | Raspberry Pi 4 Model B, 8 GB RAM |
-
+| --- | --- |
+| Main computer | Raspberry Pi 4 Model B, 8 GB RAM |
 | Microcontroller | STMicroelectronics NUCLEO-F446RE |
-
-| Motor Driver | Cytron MDD10A Dual Channel 10A |
-
-| Motors | Two 12V 300 RPM DC Metal Gearmotors with Encoders |
-
+| Motor driver | Cytron MDD10A, dual channel, 10 A per channel |
+| Motors | Two 12 V, nominal 300 RPM DC metal gearmotors with encoders |
 | LiDAR | SLAMTEC RPLIDAR A1M8, 360-degree scanning |
+| Battery | 3S LiPo, 11.1 V, 5200 mAh, 80C |
+| Voltage converter | DC-DC buck converter, rated 5 V / 5 A USB-C output |
+| Drivetrain | Differential drive with passive caster |
 
-| Battery | 3S LiPo, 11.1V, 5200mAh, 80C |
+**Software and technologies:** ROS 2 Jazzy, Python, Embedded C, STM32CubeIDE, STM32 HAL, SLAM Toolbox, Nav2, AMCL, URDF, TF2, HTML, CSS, JavaScript, HTTPS, JSON, Linux, systemd and Git.
 
-| Voltage Converter | DC-DC Buck Converter, 5V 5A USB-C Output |
+## System Architecture
 
-| Drivetrain | Differential Drive with Passive Caster |
+The Raspberry Pi performs high-level perception, mapping, localization, planning and dashboard operations. The STM32 handles low-level motor control and encoder feedback.
 
-
-
-\## Software and Technologies
-
-
-
-\- ROS 2 Jazzy
-
-\- Python
-
-\- Embedded C
-
-\- STM32CubeIDE
-
-\- STM32 HAL
-
-\- SLAM Toolbox
-
-\- Navigation2 (Nav2)
-
-\- AMCL
-
-\- URDF and TF2
-
-\- HTML, CSS and JavaScript
-
-\- HTTPS and JSON
-
-\- Linux and systemd
-
-\- Git and GitHub
-
-
-
-\## System Architecture
-
-
-
-The system is divided into high-level processing and low-level embedded control.
-
-
-
-```text
-
-Web Dashboard
-
-&#x20;     |
-
-Raspberry Pi 4B
-
-&#x20;     |
-
-ROS 2 Jazzy
-
-&#x20;     |
-
-&#x20;     +-- LiDAR Driver
-
-&#x20;     +-- SLAM Toolbox
-
-&#x20;     +-- Custom Explorer
-
-&#x20;     +-- AMCL
-
-&#x20;     +-- Nav2
-
-&#x20;     +-- Motor Bridge
-
-&#x20;             |
-
-&#x20;        USB Serial
-
-&#x20;             |
-
-&#x20;        STM32F446RE
-
-&#x20;             |
-
-&#x20;        PI + Feedforward Control
-
-&#x20;             |
-
-&#x20;        Cytron MDD10A
-
-&#x20;             |
-
-&#x20;         DC Motors
-
-&#x20;             |
-
-&#x20;        Encoder Feedback
-
+```mermaid
+flowchart TD
+    UI[Web dashboard] <-->|HTTPS| PI[Raspberry Pi 4 - ROS 2 Jazzy]
+    LIDAR[RPLIDAR A1M8] --> SCAN[LiDAR driver]
+    SCAN --> SLAM[SLAM Toolbox]
+    SCAN --> AMCL[AMCL]
+    SCAN --> NAV[Nav2]
+    SLAM --> EXP[Custom Explorer]
+    EXP -->|Navigation goals| NAV
+    SLAM --> NAV
+    AMCL --> NAV
+    PI --- SLAM
+    PI --- AMCL
+    PI --- EXP
+    PI --- NAV
+    NAV --> BRIDGE[Motor bridge]
+    PI -->|Manual commands| BRIDGE
+    BRIDGE <-->|USB serial| STM[STM32F446RE]
+    STM -->|PWM and direction| DRIVER[Cytron MDD10A]
+    DRIVER --> MOTORS[DC gearmotors]
+    MOTORS -->|Encoder feedback| STM
 ```
 
+*Simplified functional architecture. Mapping and saved-map localization operate in separate modes; command arbitration and collision-monitoring stages are omitted from this diagram for readability.*
 
-
-\## STM32 Firmware
-
-
+## STM32 Firmware
 
 The STM32 handles time-sensitive motor control independently of the Raspberry Pi.
 
+- Hardware timer-based PWM generation and quadrature encoder processing.
+- Real-time RPM calculation and PI speed control with feedforward.
+- Integral anti-windup and motor direction control.
+- UART communication at 115200 baud.
+- Communication watchdog and configured maximum wheel-speed limitation.
 
+The repository includes the STM32CubeIDE project, HAL drivers, CMSIS, linker scripts and configuration files.
 
-Implemented features:
+[Open firmware project](firmware/Robot_Motor_Control/) | [Main firmware source](firmware/Robot_Motor_Control/Core/Src/main.c)
 
+## ROS 2 Mapping and Navigation
 
+Separate configurations are used for autonomous mapping and saved-map navigation.
 
-\- Hardware timer-based PWM generation
+| Component | Mapping mode | Saved-map navigation mode |
+| --- | --- | --- |
+| Mapping / localization | SLAM Toolbox | AMCL with saved map |
+| Goal source | Custom Explorer | User-selected destination |
+| Global planner | NavFn | SmacPlanner2D |
+| Local controller | Regulated Pure Pursuit | DWB |
+| Map resolution | 0.05 m | Saved occupancy grid |
+| Navigation local costmap | Mode-specific configuration | 0.025 m |
 
-\- Quadrature encoder processing
+Saved-map navigation incorporates global and local costmaps, behavior-tree recovery mechanisms and a Collision Monitor.
 
-\- Real-time RPM calculation
+## Autonomous Exploration
 
-\- PI control with feedforward
+The exploration and mapping workflow combines three techniques:
 
-\- Integral anti-windup
+1. **Frontier-based exploration:** Detects boundaries between known free space and unexplored regions, evaluates reachable candidates using breadth-first search, and selects navigation goals based on travel distance and clearance.
+2. **Close-range boundary verification:** Encourages the robot to inspect boundaries that may have been observed only from a distance.
+3. **Motion-based LiDAR scan processing:** Uses movement and timing thresholds for SLAM scan processing to reduce redundant updates without requiring the robot to reduce its driving speed solely for scan acquisition.
 
-\- Motor direction control
+The Explorer requests navigation goals through Nav2 rather than directly controlling wheel speeds.
 
-\- UART communication at 115200 baud
+## Web-Based Control Interface
 
-\- Communication timeout protection
-
-\- Maximum wheel-speed limitation
-
-
-
-The complete STM32CubeIDE project, including HAL drivers, CMSIS, linker scripts and configuration files, is available in:
-
-
-
-\[STM32 Firmware](firmware/Robot\_Motor\_Control/)
-
-
-
-\[Main Firmware Source Code](firmware/Robot\_Motor\_Control/Core/Src/main.c)
-
-
-
-\## Autonomous Exploration
-
-
-
-The custom exploration algorithm combines three techniques:
-
-
-
-1\. Frontier-Based Exploration
-
-2\. Close-Range Boundary Verification
-
-3\. Motion-Based LiDAR Scan Processing
-
-
-
-The Explorer identifies unexplored boundaries, evaluates reachable destinations using breadth-first search, and selects navigation goals based on travel distance, obstacle clearance and exploration priority.
-
-
-
-Close-range boundary verification encourages the robot to inspect environmental boundaries that may have been observed only from a distance.
-
-
-
-\## Mapping and Navigation
-
-
-
-\### Mapping Mode
-
-
-
-\- SLAM Toolbox
-
-\- 5 cm occupancy-grid resolution
-
-\- NavFn global planner
-
-\- Regulated Pure Pursuit controller
-
-\- Custom autonomous Explorer
-
-
-
-\### Saved-Map Navigation Mode
-
-
-
-\- AMCL localization
-
-\- SmacPlanner2D global planner
-
-\- DWB local controller
-
-\- Global and local costmaps
-
-\- 2.5 cm local costmap resolution
-
-\- Behavior-tree recovery mechanisms
-
-\- Collision Monitor
-
-
-
-Separate configurations were developed to optimize mapping and saved-map navigation independently.
-
-
-
-\## Web-Based Control Interface
-
-
-
-The browser-based dashboard provides four operating modes:
-
-
+The browser-based dashboard provides four operating modes.
 
 | Mode | Function |
-
-|---|---|
-
+| --- | --- |
 | Idle | System standby and monitoring |
-
 | Manual | Joystick and keyboard driving |
-
 | Mapping | Autonomous exploration and map generation |
+| Navigation | Saved-map localization and autonomous goal navigation |
 
-| Navigation | Localization and autonomous goal navigation |
-
-
-
-<p align="center">
-
-&#x20; <img src="media/screenshots/2.jpeg" width="90%">
-
-</p>
-
-
+### System Dashboard
 
 <p align="center">
-
-&#x20; <img src="media/screenshots/5.jpeg" width="90%">
-
+  <img src="media/screenshots/2.jpeg" width="95%" alt="Robot dashboard showing system status and resource usage">
 </p>
 
+### Autonomous Mapping
 
+<p align="center">
+  <img src="media/screenshots/5.jpeg" width="95%" alt="Autonomous mapping interface with live occupancy-grid map">
+</p>
 
-\[View All Dashboard Screenshots](media/screenshots/)
+[View all dashboard screenshots](media/screenshots/)
 
+## Experimental Results
 
+### Odometry Calibration
 
-\## Experimental Results
+| Parameter | Before calibration | After calibration |
+| --- | ---: | ---: |
+| Effective wheel radius | 32.5 mm | 34.09 mm |
+| Actual distance | 281 cm | 282 cm |
+| Estimated distance | 268.83 cm | 281.48 cm |
+| Absolute percentage distance error | 4.33% | 0.18% |
 
+The effective wheel radius was adjusted to improve distance estimation. These measurements are from individual calibration trials; they do not establish accuracy across all surfaces, speeds or trajectories.
 
+### Narrow-Passage Testing
 
-\### Odometry Calibration
-
-
-
-| Parameter | Before Calibration | After Calibration |
-
-|---|---:|---:|
-
-| Effective Wheel Radius | 32.5 mm | 34.09 mm |
-
-| Actual Distance | 281 cm | 282 cm |
-
-| Estimated Distance | 268.83 cm | 281.48 cm |
-
-| Distance Error | 4.33% | 0.18% |
-
-
-
-These results represent individual calibration trials rather than a general accuracy guarantee.
-
-
-
-\### Narrow-Passage Testing
-
-
-
-| Passage Width | Result | Completion Time |
-
-|---|---|---:|
-
+| Passage width | Result | Completion time |
+| --- | --- | ---: |
 | 50 cm | Passed | 32.44 s |
+| 40 cm (Trial 1) | Passed | 32.38 s |
+| 40 cm (Trial 2) | Passed | 42.77 s |
 
-| 40 cm - Trial 1 | Passed | 32.38 s |
+**Average completion time for the two 40 cm trials: 37.58 seconds.**
 
-| 40 cm - Trial 2 | Passed | 42.77 s |
-
-
-
-Average completion time for the two 40 cm trials: 37.58 seconds.
-
-
-
-\### Key Configuration Parameters
-
-
+### Key Configuration Parameters
 
 | Parameter | Value |
+| --- | ---: |
+| Effective wheel radius | 34.09 mm |
+| Effective wheel separation | 239.1 mm |
+| Effective encoder counts | 490 counts/revolution |
+| Maximum configured wheel speed | 200 RPM |
+| Maximum configured navigation linear speed | 0.714 m/s |
+| SLAM map resolution | 0.05 m |
+| Saved-map navigation local costmap resolution | 0.025 m |
 
-|---|---:|
+## Repository Structure
 
-| Effective Wheel Radius | 34.09 mm |
-
-| Effective Wheel Separation | 239.1 mm |
-
-| Effective Encoder Counts | 490 counts/revolution |
-
-| Maximum Configured Wheel Speed | 200 RPM |
-
-| Maximum Configured Linear Speed | 0.714 m/s |
-
-| SLAM Map Resolution | 5 cm |
-
-| Navigation Local Costmap Resolution | 2.5 cm |
-
-
-
-\## Repository Structure
-
-
+Selected directories and files:
 
 ```text
-
 ros2-autonomous-mapping-robot/
-
-├── src/                  # ROS 2 packages
-
-├── web\_control/          # Web dashboard and backend
-
-├── firmware/
-
-│   └── Robot\_Motor\_Control/
-
-│       ├── Core/
-
-│       ├── Drivers/
-
-│       └── Robot\_Motor\_Control.ioc
-
-├── media/
-
-│   ├── photos/
-
-│   ├── screenshots/
-
-│   └── videos/
-
-└── README.md
-
+|-- src/                         # ROS 2 packages
+|-- web_control/                 # Web dashboard and backend
+|-- firmware/
+|   `-- Robot_Motor_Control/      # STM32CubeIDE project
+|       |-- Core/                # Firmware source and headers
+|       |-- Drivers/             # STM32 HAL and CMSIS
+|       `-- Robot_Motor_Control.ioc
+|-- media/
+|   |-- photos/
+|   |-- screenshots/
+|   `-- videos/
+`-- README.md
 ```
 
+## Getting Started
 
-
-\## Getting Started
-
-
-
-Clone the repository:
-
-
+### 1. Clone the repository
 
 ```bash
-
 git clone https://github.com/rushabh2405/ros2-autonomous-mapping-robot.git
-
 cd ros2-autonomous-mapping-robot
-
 ```
 
+### 2. Build the ROS 2 workspace
 
-
-\### ROS 2 Software
-
-
-
-Install ROS 2 Jazzy and the required project dependencies, including Nav2, SLAM Toolbox and the RPLIDAR driver.
-
-
-
-Build the ROS 2 workspace:
-
-
+Install ROS 2 Jazzy and the required project dependencies, including Nav2, SLAM Toolbox and the RPLIDAR driver. With the appropriate dependencies installed, build the workspace on the ROS 2 host:
 
 ```bash
-
 source /opt/ros/jazzy/setup.bash
-
 colcon build --symlink-install
-
 source install/setup.bash
-
 ```
 
+### 3. Program the STM32
 
+1. Open STM32CubeIDE.
+2. Import the project from `firmware/Robot_Motor_Control/`.
+3. Build the firmware.
+4. Connect the NUCLEO-F446RE board.
+5. Program the microcontroller.
 
-\### STM32 Firmware
+These are overview instructions, not a complete deployment procedure. Hardware-specific serial ports, ROS 2 dependencies, service configuration, authentication credentials and network settings must be configured locally before operating the robot.
 
+## Safety and Limitations
 
+- Designed for supervised indoor operation on suitable surfaces.
+- Wheel slip can introduce odometry errors.
+- Two-dimensional LiDAR cannot detect every obstacle.
+- Exploration completion does not guarantee complete environmental coverage.
+- Software collision monitoring does not replace a physical emergency power cutoff.
+- Manual operation requires particular care because obstacle protection depends on the active mode.
 
-1\. Open STM32CubeIDE.
+## Future Improvements
 
-2\. Import the project from firmware/Robot\_Motor\_Control.
+- Improve drivetrain and mechanical stability.
+- Integrate an IMU and sensor fusion using an extended Kalman filter (EKF).
+- Evaluate higher-resolution mapping on more powerful onboard computing hardware.
+- Improve battery management and monitoring.
 
-3\. Build the firmware.
+## Author
 
-4\. Connect the NUCLEO-F446RE board.
-
-5\. Program the microcontroller.
-
-
-
-Hardware-specific serial ports, authentication credentials and network settings must be configured locally before operation.
-
-
-
-\## Safety and Limitations
-
-
-
-\- Designed for supervised indoor operation.
-
-\- Wheel slip can introduce odometry errors.
-
-\- Two-dimensional LiDAR cannot detect every obstacle.
-
-\- Exploration completion does not guarantee complete environmental coverage.
-
-\- Software collision monitoring does not replace a physical emergency power cutoff.
-
-
-
-\## Future Improvements
-
-
-
-\- Improved drivetrain and mechanical stability
-
-\- IMU integration and sensor fusion using EKF
-
-\- Higher-performance onboard computing
-
-\- Higher-resolution mapping
-
-\- Improved battery management and monitoring
-
-
-
-\## Author
-
-
-
-\*\*Rushabh Pankaj Chauhan\*\*
-
-
-
-Master of Science in Computer Engineering
-
-
-
-California State University, Fullerton
-
-
-
+**Rushabh Pankaj Chauhan**  
+Master of Science in Computer Engineering  
+California State University, Fullerton  
 Department of Electrical and Computer Engineering
 
-
-
-\*\*Course:\*\* EGEC 597 - Graduate Project
-
-
-
-\*\*Semester:\*\* Fall 2026
-
-
-
-\*\*Project Advisor:\*\* Dr. Rakeshkumar V. Mahto
-
-
-
+**Course:** EGEC 597 - Graduate Project  
+**Semester:** Fall 2026  
+**Project Advisor:** Dr. Rakeshkumar V. Mahto
